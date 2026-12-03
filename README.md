@@ -1,7 +1,7 @@
 # Sky Flat Campaign Manager
 
-[![CI](https://github.com/grm/sky-flat-campaign-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/grm/sky-flat-campaign-manager/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/grm/sky-flat-campaign-manager)](https://github.com/grm/sky-flat-campaign-manager/releases/latest)
+[![CI](https://github.com/grm/nina.plugin.skyflat-campaign-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/grm/nina.plugin.skyflat-campaign-manager/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/grm/nina.plugin.skyflat-campaign-manager)](https://github.com/grm/nina.plugin.skyflat-campaign-manager/releases/latest)
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE.txt)
 [![N.I.N.A. 3.2+](https://img.shields.io/badge/N.I.N.A.-3.2%2B-4C8BF5)](https://nighttime-imaging.eu/)
 
@@ -14,8 +14,8 @@ Only **accepted flats** are saved to disk and NINA Image History. Rejected expos
 **SQM / weather SkyQuality is optional.** Camera histogram/ADU measurement remains authoritative.
 
 **Author:** Jérémie Klein ([@grm](https://github.com/grm))  
-**Repository:** [github.com/grm/sky-flat-campaign-manager](https://github.com/grm/sky-flat-campaign-manager)  
-**Download:** [Latest release](https://github.com/grm/sky-flat-campaign-manager/releases/latest) · **Support:** [GitHub Issues](https://github.com/grm/sky-flat-campaign-manager/issues) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Repository:** [github.com/grm/nina.plugin.skyflat-campaign-manager](https://github.com/grm/nina.plugin.skyflat-campaign-manager)  
+**Download:** [Latest release](https://github.com/grm/nina.plugin.skyflat-campaign-manager/releases/latest) · **Support:** [GitHub Issues](https://github.com/grm/nina.plugin.skyflat-campaign-manager/issues) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## What SFCM does
 
@@ -31,7 +31,7 @@ Only **accepted flats** are saved to disk and NINA Image History. Rejected expos
 
 ## Quick start
 
-1. Download the latest `SkyFlatCampaignManager-<version>.zip` from [GitHub Releases](https://github.com/grm/sky-flat-campaign-manager/releases/latest).
+1. Download the latest `SkyFlatCampaignManager-<version>.zip` from [GitHub Releases](https://github.com/grm/nina.plugin.skyflat-campaign-manager/releases/latest).
 2. Extract it to `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Sky Flat Campaign Manager\`.
 3. Restart NINA and enable **Sky Flat Campaign Manager** in Plugins.
 4. Configure your filters in the plugin options page.

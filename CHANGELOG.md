@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Repository renamed to `grm/nina.plugin.skyflat-campaign-manager` to match the other NINA plugins; plugin metadata, README links, and tests now use the new URLs (old URLs keep redirecting).
+
 ## 0.0.11 — 2026-09-30
 
 ### Fixed

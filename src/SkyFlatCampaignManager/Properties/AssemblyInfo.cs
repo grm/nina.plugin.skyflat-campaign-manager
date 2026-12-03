@@ -13,13 +13,13 @@ using SkyFlatCampaignManager.Core;
 [assembly: AssemblyMetadata("MinimumApplicationVersion", "3.2.0.9001")]
 [assembly: AssemblyMetadata("License", "MPL-2.0")]
 [assembly: AssemblyMetadata("LicenseURL", "https://www.mozilla.org/en-US/MPL/2.0/")]
-[assembly: AssemblyMetadata("Repository", "https://github.com/grm/sky-flat-campaign-manager")]
-[assembly: AssemblyMetadata("Homepage", "https://github.com/grm/sky-flat-campaign-manager")]
+[assembly: AssemblyMetadata("Repository", "https://github.com/grm/nina.plugin.skyflat-campaign-manager")]
+[assembly: AssemblyMetadata("Homepage", "https://github.com/grm/nina.plugin.skyflat-campaign-manager")]
 [assembly: AssemblyMetadata("Tags", "Flats,Sky Flats,Sequencer,Automation,Calibration,Twilight")]
-[assembly: AssemblyMetadata("ChangelogURL", "https://github.com/grm/sky-flat-campaign-manager/blob/main/CHANGELOG.md")]
-[assembly: AssemblyMetadata("FeaturedImageURL", "https://raw.githubusercontent.com/grm/sky-flat-campaign-manager/main/docs/images/options-page.png")]
-[assembly: AssemblyMetadata("ScreenshotURL", "https://raw.githubusercontent.com/grm/sky-flat-campaign-manager/main/docs/images/container-events.png")]
-[assembly: AssemblyMetadata("AltScreenshotURL", "https://raw.githubusercontent.com/grm/sky-flat-campaign-manager/main/docs/images/container-advanced.png")]
+[assembly: AssemblyMetadata("ChangelogURL", "https://github.com/grm/nina.plugin.skyflat-campaign-manager/blob/main/CHANGELOG.md")]
+[assembly: AssemblyMetadata("FeaturedImageURL", "https://raw.githubusercontent.com/grm/nina.plugin.skyflat-campaign-manager/main/docs/images/options-page.png")]
+[assembly: AssemblyMetadata("ScreenshotURL", "https://raw.githubusercontent.com/grm/nina.plugin.skyflat-campaign-manager/main/docs/images/container-events.png")]
+[assembly: AssemblyMetadata("AltScreenshotURL", "https://raw.githubusercontent.com/grm/nina.plugin.skyflat-campaign-manager/main/docs/images/container-advanced.png")]
 [assembly: AssemblyMetadata("LongDescription", @"Sky Flat Campaign Manager (SFCM) automates sky-flat acquisition in N.I.N.A. for observatories that do not use a flat panel.
 
 ## Highlights
@@ -37,10 +37,10 @@ using SkyFlatCampaignManager.Core;
 The recommended entry point is **Sky Flat Campaign Container**. It evaluates whether flats are required, manages the twilight window, performs the flat run, and returns control to the surrounding sequence when complete or when the usable window has closed.
 
 ## Project links
-* [Source code](https://github.com/grm/sky-flat-campaign-manager)
-* [Releases](https://github.com/grm/sky-flat-campaign-manager/releases)
-* [Change log](https://github.com/grm/sky-flat-campaign-manager/blob/main/CHANGELOG.md)
-* [Issues / support](https://github.com/grm/sky-flat-campaign-manager/issues)
+* [Source code](https://github.com/grm/nina.plugin.skyflat-campaign-manager)
+* [Releases](https://github.com/grm/nina.plugin.skyflat-campaign-manager/releases)
+* [Change log](https://github.com/grm/nina.plugin.skyflat-campaign-manager/blob/main/CHANGELOG.md)
+* [Issues / support](https://github.com/grm/nina.plugin.skyflat-campaign-manager/issues)
 
 Licensed under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).")]
 [assembly: ComVisible(false)]

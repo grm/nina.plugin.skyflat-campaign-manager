@@ -69,7 +69,7 @@ public class SmokeTests
         root.Should().NotBeNull("the integration test should be running from a repository checkout");
 
         var assemblyInfo = File.ReadAllText(Path.Combine(root!, "src", "SkyFlatCampaignManager", "Properties", "AssemblyInfo.cs"));
-        assemblyInfo.Should().Contain("https://github.com/grm/sky-flat-campaign-manager");
+        assemblyInfo.Should().Contain("https://github.com/grm/nina.plugin.skyflat-campaign-manager");
         assemblyInfo.Should().NotContain("github.com/skyflatcampaignmanager/");
         assemblyInfo.Should().Contain("Jérémie Klein (@grm)");
         assemblyInfo.Should().Contain("[assembly: AssemblyMetadata(\"License\", \"MPL-2.0\")]");

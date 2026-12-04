@@ -78,7 +78,7 @@ Test packages:
   - ZWO, QHY, SBIG, FLI, PlayerOne, Atik: driver rescales to this configured depth — commonly set to **16-bit**.
   - Touptek, Risingcam, Altair, Mallincam, Omegon, SVBony: driver does **not** rescale — must be set to the sensor's native depth (e.g. 12-bit/4095, 14-bit/16383).
   - DSLR raw decode (LibRaw): stretched to 16-bit.
-  - **Decision:** the plugin must never hardcode `maxAdu = 65535`. `NinaCameraAcquisitionService.ResolveMaxAdu()` computes `2^BitDepth - 1` from this profile setting for every real capture and stamps it onto `ImageStatisticsResult.MaxAdu`; `65535` is used only as a last-resort fallback when `BitDepth` is unset/zero, and as the fixed full-scale of the in-repo `SkySimulator` (a simulated 16-bit sensor, not a live-camera assumption). This is unit-tested in `HistogramMigrationTests` (`Robust_statistics_stamp_the_requested_bit_depth`) and documented in `FilterValidationRequest`/`ImageStatisticsResult` XML docs.
+  - **Decision:** the plugin must never hardcode `maxAdu = 65535`. Live acceptance takes full scale as `2^BitDepth − 1` from the captured image (`IImageData.Properties.BitDepth`, see `NinaFlatImageStatistics`); an unknown bit depth rejects the frame instead of falling back. `ICameraSettings.BitDepth` is only used to express NINA's last measured mean as a fraction when no image was seen. Unit-tested in `HistogramMigrationTests` and `FlatValidationTests`.
 
 ### Astronomy
 
@@ -119,13 +119,13 @@ NINA does **not** expose a dedicated `ISqmMediator`. Sky quality is part of weat
 
 ## 7. Architecture decisions
 
-1. **`SkyFlatCampaignManager.Core`** (`net8.0`, no WPF/NINA) — domain, persistence, strategies, ADU math, state machine, simulator. Unit-testable on any OS.
+1. **`SkyFlatCampaignManager.Core`** (`net8.0`, no WPF/NINA) — domain, persistence, strategies, ADU math, state machine. Unit-testable on any OS.
 2. **`SkyFlatCampaignManager`** (`net8.0-windows7.0`) — MEF plugin, WPF, NINA adapters only.
 3. Centralized product name in `PluginIdentity` / `PluginConstants`.
 4. All filesystem I/O behind `IFileSystem`; clock behind `IClock`.
 5. Atomic JSON campaign state: temp → flush → replace + `.bak`.
 6. No Discord / webhook dependency in v1 core; `INotificationService` with NINA notification adapter.
-7. Dry-run / simulation modes live in Core + adapter stubs.
+7. ~~Dry-run / simulation modes live in Core + adapter stubs.~~ Superseded (§11): acquisition is NINA's native Sky Flats; rehearse with NINA's equipment simulators.
 8. **License:** MPL-2.0 (aligned with NINA). Do not copy Target Scheduler or other third-party plugin source.
 
 ## 8. Risks

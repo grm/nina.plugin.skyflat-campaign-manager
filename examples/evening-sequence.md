@@ -4,9 +4,9 @@
 2. Cool camera as usual
 3. Add **Sky Flat Campaign Container**
    - Mode: **Evening**
-   - Strategy: **Adaptive**
+   - Filter order: **Manual** (uses `Eve#` from the options page) — or Adaptive to let SFCM pick the most urgent filter
    - Wait for sky: **ON**
-   - Use SQM: no (or yes if weather device provides SkyQuality)
+   - Use SQM: no (or yes if a weather device provides SkyQuality; it is only recorded)
 4. Optional: place Ground Station notifications in the blocking event containers:
    - **Campaign Required**
    - **Campaign Not Required / Skip**

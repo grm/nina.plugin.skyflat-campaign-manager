@@ -268,6 +268,8 @@ public class SavedFlatLedgerTests
 
 public class CampaignMigrationTests
 {
+    private static readonly string CampaignFile = Path.Combine("/state", "default.campaign.json");
+
     // Written by SFCM 0.0.11 (schema 1): string enums, camelCase, no ledger.
     private const string SchemaOneCampaign = """
     {
@@ -288,7 +290,7 @@ public class CampaignMigrationTests
     public async Task Schema_one_campaign_migrates_without_losing_progress()
     {
         var fs = new MemoryFileSystem();
-        fs.WriteAllText("/state/default.campaign.json", SchemaOneCampaign);
+        fs.WriteAllText(CampaignFile, SchemaOneCampaign);
         var repo = new JsonCampaignRepository(fs, "/state");
 
         var loaded = await repo.LoadAsync("default");
@@ -307,7 +309,7 @@ public class CampaignMigrationTests
     public async Task Migrated_campaign_resumes_and_is_saved_as_schema_two()
     {
         var fs = new MemoryFileSystem();
-        fs.WriteAllText("/state/default.campaign.json", SchemaOneCampaign);
+        fs.WriteAllText(CampaignFile, SchemaOneCampaign);
         var svc = new CampaignService(new JsonCampaignRepository(fs, "/state"), new TestClock());
         var filters = new[]
         {
@@ -319,7 +321,7 @@ public class CampaignMigrationTests
         resumed.CampaignId.Should().Be("2026-09-20-default", "an incomplete campaign is resumed, not recreated");
         await svc.AcceptFlatAsync("default", "L", 1.1, 32100);
 
-        var json = fs.ReadAllText("/state/default.campaign.json");
+        var json = fs.ReadAllText(CampaignFile);
         json.Should().Contain("\"schemaVersion\": 2").And.Contain("savedFlats");
         var reloaded = await new JsonCampaignRepository(fs, "/state").LoadAsync("default");
         reloaded!.Filters["L"].Accepted.Should().Be(13);

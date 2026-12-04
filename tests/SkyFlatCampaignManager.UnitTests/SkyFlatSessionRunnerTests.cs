@@ -264,7 +264,9 @@ public class SkyFlatSessionRunnerTests
 
         var result = await h.Runner().RunAsync(h.Request(CampaignMode.Evening, FilterOrderStrategyKind.Manual, filters), null, CancellationToken.None);
 
-        h.Executor.FramesOffered.Should().Be(new CampaignOptions().MaxRejectedAttemptsPerFilter, "the batch is stopped as soon as the limit is reached");
+        // L stops as soon as the limit is reached (8 frames, none written); Ha then takes its 1 frame.
+        h.Executor.FramesOffered.Should().Be(new CampaignOptions().MaxRejectedAttemptsPerFilter + 1);
+        h.Executor.WrittenFiles.Should().ContainSingle().Which.Should().Contain("/Ha/");
         h.Executor.Batches.Select(b => b.Filter).Should().Equal("L", "Ha");
         result.StopReason.Should().Be(SessionStopReasons.NoFilterFeasible);
     }

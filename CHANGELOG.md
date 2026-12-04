@@ -3,13 +3,26 @@
 ## Unreleased
 
 ### Changed
-- Exposure steps after a measured frame use NINA 3.2 `SkyFlat.SkyFlatExposureDetermination` (the native Twilight Sky Flats ADU-history model). SFCM still captures, validates, and saves the frame itself.
-- The sequencer container and the legacy instruction expose an explicit **Filter order**. **Manual** follows Eve# at dusk and Morn# at dawn, including after a resume, and is never replaced by Adaptive.
-- Per-filter readout mode is editable (`-1` leaves the camera unchanged) and is applied with NINA's readout-mode command before the exposure.
-- Saved-frame saturation now comes from the central ROI of the captured buffer, so the existing saturation limit can reject a frame before it is saved.
+- **Acquisition now runs NINA 3.2's native Twilight Sky Flats** (`SkyFlat`) for each filter batch: exposure search, twilight exposure compensation, capture, filter change and dithering are NINA's. SFCM's own exposure estimator, probe loop and deferred-save camera adapter are removed.
+- **Validation before save is kept**: SFCM passes its own save mediator to `SkyFlat`; every frame NINA wants to save is checked first (central-ROI median within target ± tolerance, saturated fraction, filter/gain/offset). Rejected frames are never written.
+- **A flat is counted only when NINA confirms the file was written** (`ImageSaved`), never when it is merely queued. Each saved file is recorded in a new `savedFlats` ledger (path, exposure, median, saturation, sun altitude, optional SQM); the same path is never counted twice.
+- **Filter order is chosen explicitly** on the container and the legacy instruction, with a description. **Manual** (new default) and **User priority** are strict: SFCM waits for the next filter in order instead of jumping ahead. Adaptive and the other strategies are kept and documented; existing sequences keep their saved strategy.
+- The window is also checked while NINA runs; when it closes, the native instruction is cancelled and the session stops cleanly.
+- Per-filter progress (validated / target / minimum / remaining / rejected) in the container and on the options page.
+- Per-filter readout mode (`-1` = unchanged) is applied before the batch and restored afterwards.
+- **Dither flats** is now honoured (passed to NINA Sky Flats).
+- **Use SQM** now records the SkyQuality reading with each saved flat; it never affects acquisition (previously the reading was taken and discarded).
+- Retry waits ("Retry wait min/max", formerly probe waits) default to 30–120 s with a 10 s floor, because each retry is a full NINA exposure search.
+- Median statistics use an O(n) histogram; full scale always comes from the image bit depth (no 65535 fallback in live acceptance).
 
-### Fixed
-- Accepted-flat progress still ignores search probes, median/saturation rejects, and saves that fail. NINA 3.2's `SkyFlat.Execute` cannot make that guarantee, so it is not used.
+### Removed
+- Dry-run and simulation modes, SFCM's simulated camera/filter wheel, the camera/SQM "brightness providers" and the `WhenNoFlatsRequired` option of the legacy instruction. Use NINA's equipment simulators to rehearse a sequence.
+- The "≈ADU @16-bit" preview column.
+
+### Migration
+- Campaign files are upgraded from schema 1 to schema 2 on load (adds `campaignKey` and an empty `savedFlats` ledger). Accepted/rejected counts are unchanged. Once saved as schema 2, older SFCM versions refuse the file (restore `.bak` to downgrade).
+- Filter configuration keeps schema 2; the legacy `targetAdu`/`aduTolerance` fields are still migrated from schema 1 but no longer written.
+- Old sequences load unchanged (removed properties are ignored by NINA's deserializer).
 
 ## 0.0.11 — 2026-09-30
 

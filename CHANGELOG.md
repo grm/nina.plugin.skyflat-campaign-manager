@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.15 — 2026-12-04 (test release)
 
 ### Added
 - File-pattern tokens `$$SFCMCAMPAIGN$$`, `$$SFCMKEY$$`, `$$SFCMMODE$$` for NINA's image file pattern (e.g. one folder per campaign: `SkyFlats\$$SFCMCAMPAIGN$$\$$FILTER$$\…`). Non-SFCM images get `NoCampaign`. Validated flats now also carry the `SFCMKEY` FITS keyword.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.12 — 2026-12-04 (test release)
 
 ### Changed
 - **Acquisition now runs NINA 3.2's native Twilight Sky Flats** (`SkyFlat`) for each filter batch: exposure search, twilight exposure compensation, capture, filter change and dithering are NINA's. SFCM's own exposure estimator, probe loop and deferred-save camera adapter are removed.

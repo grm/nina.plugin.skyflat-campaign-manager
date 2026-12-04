@@ -1,44 +1,39 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel.Composition;
+using System.Windows.Input;
 using Newtonsoft.Json;
+using NINA.Astrometry.Interfaces;
 using NINA.Core.Model;
 using NINA.Core.Utility;
 using NINA.Equipment.Interfaces.Mediator;
-using NINA.Plugin.SkyFlatCampaignManager.Properties;
 using NINA.Plugin.SkyFlatCampaignManager.Services;
+using NINA.Plugin.SkyFlatCampaignManager.ViewModels;
 using NINA.Profile.Interfaces;
-using NINA.Sequencer.Container;
 using NINA.Sequencer.Conditions;
+using NINA.Sequencer.Container;
 using NINA.Sequencer.SequenceItem;
 using NINA.Sequencer.Trigger;
 using NINA.WPF.Base.Interfaces.Mediator;
 using NINA.WPF.Base.Interfaces.ViewModel;
 using SkyFlatCampaignManager.Core;
 using SkyFlatCampaignManager.Core.Campaigns;
-using SkyFlatCampaignManager.Core.Equipment;
+using SkyFlatCampaignManager.Core.Filters;
 
 namespace NINA.Plugin.SkyFlatCampaignManager.Sequencer.Containers;
 
 [ExportMetadata("Name", "Sky Flat Campaign Container")]
-[ExportMetadata("Description", "Runs a sky-flat campaign with blocking custom event containers for notifications and automation.")]
+[ExportMetadata("Description", "Runs a multi-day sky-flat campaign with NINA's Twilight Sky Flats, SFCM validation before save, persistent per-filter progress and blocking custom event containers.")]
 [ExportMetadata("Icon", "BrightnessSVG")]
 [ExportMetadata("Category", "Sky Flat Campaign Manager")]
 [Export(typeof(ISequenceItem))]
 [Export(typeof(ISequenceContainer))]
 [JsonObject(MemberSerialization.OptIn)]
-public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSessionEventSink
+public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSessionEventSink, ISkyFlatRunSettings
 {
-    private readonly IProfileService _profileService;
-    private readonly ICameraMediator _cameraMediator;
-    private readonly IFilterWheelMediator _filterWheelMediator;
-    private readonly ITelescopeMediator _telescopeMediator;
-    private readonly IImagingMediator _imagingMediator;
-    private readonly IImageSaveMediator _imageSaveMediator;
-    private readonly IImageHistoryVM _imageHistoryVM;
-    private readonly IWeatherDataMediator _weatherDataMediator;
-    private readonly IApplicationStatusMediator _applicationStatusMediator;
-
+    private readonly SkyFlatNinaServices _nina;
     private IProgress<ApplicationStatus>? _activeProgress;
+    private FilterOrderStrategyKind _filterStrategy;
+    private IReadOnlyList<FilterProgressRow> _filterProgress = Array.Empty<FilterProgressRow>();
 
     [JsonProperty] public SkyFlatEventContainer CampaignRequiredContainer { get; set; }
     [JsonProperty] public SkyFlatEventContainer CampaignNotRequiredContainer { get; set; }
@@ -60,27 +55,37 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         IImageSaveMediator imageSaveMediator,
         IImageHistoryVM imageHistoryVM,
         IWeatherDataMediator weatherDataMediator,
-        IApplicationStatusMediator applicationStatusMediator)
-        : base()
+        IApplicationStatusMediator applicationStatusMediator,
+        ITwilightCalculator twilightCalculator)
+        : this(new SkyFlatNinaServices
+        {
+            Profile = profileService,
+            Camera = cameraMediator,
+            FilterWheel = filterWheelMediator,
+            Telescope = telescopeMediator,
+            Imaging = imagingMediator,
+            ImageSave = imageSaveMediator,
+            ImageHistory = imageHistoryVM,
+            Weather = weatherDataMediator,
+            Twilight = twilightCalculator,
+            ApplicationStatus = applicationStatusMediator
+        })
     {
-        _profileService = profileService;
-        _cameraMediator = cameraMediator;
-        _filterWheelMediator = filterWheelMediator;
-        _telescopeMediator = telescopeMediator;
-        _imagingMediator = imagingMediator;
-        _imageSaveMediator = imageSaveMediator;
-        _imageHistoryVM = imageHistoryVM;
-        _weatherDataMediator = weatherDataMediator;
-        _applicationStatusMediator = applicationStatusMediator;
+    }
+
+    private SkyFlatCampaignContainer(SkyFlatNinaServices nina) : base()
+    {
+        _nina = nina;
+        RefreshProgressCommand = new PluginRelayCommand(RefreshFilterProgress);
 
         Mode = CampaignMode.Automatic;
-        FilterStrategy = FilterOrderStrategyKind.Adaptive;
+        FilterStrategy = FilterOrderStrategyKind.Manual;
         MaxDurationMinutes = 90;
         AllowWaitForSky = true;
         MaxWaitMinutes = 45;
         AdaptiveProbeWait = true;
-        MinProbeWaitSeconds = 5;
-        MaxProbeWaitSeconds = 30;
+        MinProbeWaitSeconds = 30;
+        MaxProbeWaitSeconds = 120;
         SkipLateEveningStart = true;
         LatestEveningStartSunAltitudeDegrees = -10;
         CampaignKey = "default";
@@ -94,7 +99,6 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         DitherBetweenFrames = false;
         WhenNoFilterFeasible = WhenNoFilterFeasibleAction.Wait;
         OnFilterError = OnFilterErrorAction.ContinueNextFilter;
-        SimulationMode = false;
 
         CampaignRequiredContainer = NewEvent(SkyFlatEventType.CampaignRequired);
         CampaignNotRequiredContainer = NewEvent(SkyFlatEventType.CampaignNotRequired);
@@ -107,10 +111,7 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         ErrorContainer = NewEvent(SkyFlatEventType.Error);
     }
 
-    private SkyFlatCampaignContainer(SkyFlatCampaignContainer copyMe) : this(
-        copyMe._profileService, copyMe._cameraMediator, copyMe._filterWheelMediator,
-        copyMe._telescopeMediator, copyMe._imagingMediator, copyMe._imageSaveMediator,
-        copyMe._imageHistoryVM, copyMe._weatherDataMediator, copyMe._applicationStatusMediator)
+    private SkyFlatCampaignContainer(SkyFlatCampaignContainer copyMe) : this(copyMe._nina)
     {
         CopyMetaData(copyMe);
         Mode = copyMe.Mode;
@@ -134,7 +135,6 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         DitherBetweenFrames = copyMe.DitherBetweenFrames;
         WhenNoFilterFeasible = copyMe.WhenNoFilterFeasible;
         OnFilterError = copyMe.OnFilterError;
-        SimulationMode = copyMe.SimulationMode;
 
         CampaignRequiredContainer = CloneEvent(copyMe.CampaignRequiredContainer);
         CampaignNotRequiredContainer = CloneEvent(copyMe.CampaignNotRequiredContainer);
@@ -146,9 +146,7 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         SessionIncompleteContainer = CloneEvent(copyMe.SessionIncompleteContainer);
         ErrorContainer = CloneEvent(copyMe.ErrorContainer);
 
-        // Mirror NINA/Target Scheduler clone semantics for a real SequenceContainer. Even though
-        // SFCM does not expose a general-purpose main drop area, NINA still owns these inherited
-        // collections and expects cloned children to point at the clone, not the source instance.
+        // Mirror NINA/Target Scheduler clone semantics for a real SequenceContainer.
         Items = new ObservableCollection<ISequenceItem>(copyMe.Items.Select(i => (ISequenceItem)i.Clone()));
         Conditions = new ObservableCollection<ISequenceCondition>(copyMe.Conditions.Select(c => (ISequenceCondition)c.Clone()));
         Triggers = new ObservableCollection<ISequenceTrigger>(copyMe.Triggers.Select(t => (ISequenceTrigger)t.Clone()));
@@ -159,7 +157,21 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
     }
 
     [JsonProperty] public CampaignMode Mode { get; set; }
-    [JsonProperty] public FilterOrderStrategyKind FilterStrategy { get; set; }
+
+    /// <summary>Filter order strategy. Shown in the container; Manual is never replaced by another strategy.</summary>
+    [JsonProperty]
+    public FilterOrderStrategyKind FilterStrategy
+    {
+        get => _filterStrategy;
+        set
+        {
+            _filterStrategy = value;
+            RaisePropertyChanged(nameof(FilterStrategy));
+            RaisePropertyChanged(nameof(FilterStrategyDescription));
+        }
+    }
+
+    public string FilterStrategyDescription => FilterOrderStrategyDescriptions.Describe(_filterStrategy);
     [JsonProperty] public double MaxDurationMinutes { get; set; }
     [JsonProperty] public bool AllowWaitForSky { get; set; }
     [JsonProperty] public double MaxWaitMinutes { get; set; }
@@ -179,7 +191,6 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
     [JsonProperty] public bool DitherBetweenFrames { get; set; }
     [JsonProperty] public WhenNoFilterFeasibleAction WhenNoFilterFeasible { get; set; }
     [JsonProperty] public OnFilterErrorAction OnFilterError { get; set; }
-    [JsonProperty] public bool SimulationMode { get; set; }
 
     public string ProgressText { get; private set; } = "Idle";
     public SkyFlatEventContext EventContext { get; } = new();
@@ -189,6 +200,16 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
     public int FlatsAccepted => EventContext.TotalAccepted;
     public string CurrentFilter => EventContext.Filter;
     public string LastStopReason => EventContext.StopReason;
+    public string EventMessage => EventContext.EventMessage;
+
+    /// <summary>Per-filter validated / target / minimum / remaining, read from the persisted campaign.</summary>
+    public IReadOnlyList<FilterProgressRow> FilterProgressRows
+    {
+        get => _filterProgress;
+        private set { _filterProgress = value; RaisePropertyChanged(nameof(FilterProgressRows)); }
+    }
+
+    public ICommand RefreshProgressCommand { get; }
 
     private SkyFlatEventContainer NewEvent(SkyFlatEventType type) => new(type, this);
 
@@ -203,130 +224,53 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
     {
         foreach (var c in EventContainers()) c.Initialize();
         base.Initialize();
+        RefreshFilterProgress();
     }
 
     public override void ResetProgress()
     {
         foreach (var c in EventContainers()) c.ResetProgress();
-        ProgressText = "Idle";
-        RaisePropertyChanged(nameof(ProgressText));
+        SetProgressText("Idle");
         base.ResetProgress();
     }
 
     public override async Task Execute(IProgress<ApplicationStatus> progress, CancellationToken token)
     {
-        if (!Settings.Default.PluginEnabled)
-        {
-            ProgressText = "Plugin disabled";
-            RaisePropertyChanged(nameof(ProgressText));
-            return;
-        }
-
-        var options = PluginServiceFactory.CreateOptionsFromSettings();
-        options.SimulationMode = SimulationMode;
-        options.DryRun = options.DryRun || SimulationMode;
-        var filters = PluginServiceFactory.CreateFilterSettings(_profileService);
-        var runner = PluginServiceFactory.CreateRunner(
-            _profileService, _cameraMediator, _filterWheelMediator, _telescopeMediator,
-            _imagingMediator, _imageSaveMediator, _imageHistoryVM, _weatherDataMediator,
-            UseSqm, SimulationMode, m => Logger.Info($"[{PluginIdentity.ShortName}] {m}"));
-
         _activeProgress = progress;
         EventContext.CampaignKey = string.IsNullOrWhiteSpace(CampaignKey) ? "default" : CampaignKey;
         EventContext.Mode = Mode.ToString();
         SkyFlatEventContextAccessor.Set(EventContext);
 
-        // NINA's application-status bar is persistent until the publishing source clears it.
-        // Progress<T> callbacks may be marshalled asynchronously, so serialize status publishing
-        // and teardown to prevent a late callback from re-posting stale SFCM text after completion.
-        var statusSync = new object();
-        var statusActive = true;
-
         try
         {
-            var request = new SkyFlatSessionRequest
-            {
-                CampaignKey = EventContext.CampaignKey,
-                ProfileId = _profileService.ActiveProfile.Id.ToString(),
-                Mode = Mode,
-                Strategy = FilterStrategy,
-                MaxDurationMinutes = MaxDurationMinutes,
-                AllowWaitForSky = AllowWaitForSky,
-                MaxWaitMinutes = MaxWaitMinutes,
-                AdaptiveProbeWait = AdaptiveProbeWait,
-                MinProbeWaitSeconds = Math.Max(1, MinProbeWaitSeconds),
-                MaxProbeWaitSeconds = Math.Max(Math.Max(1, MinProbeWaitSeconds), MaxProbeWaitSeconds),
-                SkipLateEveningStart = SkipLateEveningStart,
-                LatestEveningStartSunAltitudeDegrees = LatestEveningStartSunAltitudeDegrees,
-                WhenNoFlatsRequired = WhenNoFlatsRequiredAction.SucceedImmediately,
-                WhenNoFilterFeasible = WhenNoFilterFeasible,
-                OnFilterError = OnFilterError,
-                UseSqm = UseSqm,
-                Options = options,
-                Filters = filters,
-                EventSink = this,
-                Pointing = new MountPointingRequest
+            var result = await SkyFlatSessionHost.RunAsync(this, _nina, this, this, progress, SetProgressText,
+                p =>
                 {
-                    Mode = PointingMode,
-                    Tracking = Tracking,
-                    AltitudeDegrees = TargetAltitudeDegrees,
-                    AzimuthDegrees = TargetAzimuthDegrees,
-                    SunOffsetDegrees = SunOffsetDegrees,
-                    MinSunSeparationDegrees = Settings.Default.SunSafetySeparationDegrees,
-                    RestoreAtEnd = RestorePointingAtEnd,
-                    DitherBetweenFrames = DitherBetweenFrames
-                }
-            };
-
-            var progressAdapter = new Progress<SkyFlatSessionProgress>(p =>
-            {
-                lock (statusSync)
-                {
-                    if (!statusActive) return;
-
                     EventContext.ApplyProgress(p);
-                    var levelText = p.MeasuredHistogramFraction is { } frac
-                        ? $"{frac * 100.0:F1}%/{p.MeasuredAdu:F0}ADU"
-                        : "n/a";
-                    ProgressText = $"{p.State}: {p.CurrentFilter} level={levelText} exp={p.ExposureSeconds:F3}s rem={p.Remaining} — {p.StatusMessage}";
-                    RaisePropertyChanged(nameof(ProgressText));
                     RaiseContextProperties();
-                    progress?.Report(new ApplicationStatus { Status = $"[{PluginIdentity.ShortName}] {ProgressText}" });
-                    _applicationStatusMediator.StatusUpdate(new ApplicationStatus { Source = PluginIdentity.ShortName, Status = ProgressText });
-                }
-            });
+                }, token).ConfigureAwait(false);
 
-            var result = await runner.RunAsync(request, progressAdapter, token).ConfigureAwait(false);
-            EventContext.AcceptedThisSession = result.AcceptedThisSession;
-            EventContext.RejectedThisSession = result.RejectedThisSession;
-            EventContext.StopReason = result.StopReason;
-            EventContext.ApplyCampaign(result.Campaign);
-            ProgressText = $"{result.FinalState}: {result.StopReason} (accepted={result.AcceptedThisSession}, rejected={result.RejectedThisSession}, remaining={EventContext.TotalRemaining})";
-            RaisePropertyChanged(nameof(ProgressText));
-            RaiseContextProperties();
-
-            if (result.FinalState == SessionState.Faulted)
-                throw new SequenceEntityFailedException(ProgressText);
+            if (result is not null)
+            {
+                EventContext.AcceptedThisSession = result.AcceptedThisSession;
+                EventContext.RejectedThisSession = result.RejectedThisSession;
+                EventContext.StopReason = result.StopReason;
+                EventContext.ApplyCampaign(result.Campaign);
+                RaiseContextProperties();
+            }
         }
         finally
         {
-            // Clear both status channels immediately when SFCM yields control back to NINA.
-            // NINA does not auto-expire source statuses; an empty status removes the SFCM row.
-            lock (statusSync)
-            {
-                statusActive = false;
-                progress?.Report(new ApplicationStatus { Status = string.Empty });
-                _applicationStatusMediator.StatusUpdate(new ApplicationStatus { Source = PluginIdentity.ShortName, Status = string.Empty });
-            }
-
             _activeProgress = null;
             SkyFlatEventContextAccessor.Clear(EventContext);
+            RefreshFilterProgress();
         }
     }
 
     public async Task OnEventAsync(SkyFlatSessionEvent sessionEvent, CancellationToken cancellationToken)
     {
         EventContext.ApplyEvent(sessionEvent);
+        RefreshFilterProgress();
 
         var container = sessionEvent.Kind switch
         {
@@ -367,6 +311,15 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         Logger.Info($"[{PluginIdentity.ShortName}] Event container '{container.Name}' finished");
     }
 
+    private void RefreshFilterProgress()
+        => FilterProgressRows = PluginServiceFactory.LoadProgress(_nina.Profile, CampaignKey);
+
+    private void SetProgressText(string text)
+    {
+        ProgressText = text;
+        RaisePropertyChanged(nameof(ProgressText));
+    }
+
     private IEnumerable<SkyFlatEventContainer> EventContainers()
     {
         yield return CampaignRequiredContainer;
@@ -389,8 +342,6 @@ public sealed class SkyFlatCampaignContainer : SequentialContainer, ISkyFlatSess
         RaisePropertyChanged(nameof(LastStopReason));
         RaisePropertyChanged(nameof(EventMessage));
     }
-
-    public string EventMessage => EventContext.EventMessage;
 
     public override object Clone() => new SkyFlatCampaignContainer(this);
 

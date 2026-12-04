@@ -12,12 +12,6 @@ public sealed class FilterCampaignDefaults
     public int TargetCount { get; init; } = 50;
     public double TargetHistogramFraction { get; init; } = PluginIdentity.DefaultTargetHistogramFraction;
     public double TargetToleranceFraction { get; init; } = PluginIdentity.DefaultTargetToleranceFraction;
-
-    /// <summary>Legacy raw-ADU default, retained only for callers that have not migrated to fractions.</summary>
-    public double TargetAdu { get; init; } = PluginIdentity.DefaultTargetAdu;
-
-    /// <summary>Legacy raw-ADU tolerance default, retained only for callers that have not migrated to fractions.</summary>
-    public double AduTolerance { get; init; } = PluginIdentity.DefaultAduTolerance;
     public double MinExposureSeconds { get; init; } = PluginIdentity.DefaultMinExposureSeconds;
     public double MaxExposureSeconds { get; init; } = PluginIdentity.DefaultMaxExposureSeconds;
     public int Gain { get; init; } = -1;
@@ -49,11 +43,16 @@ public static class FilterCampaignConfigMigrator
 
     public static FilterCampaignConfigDocument Migrate(FilterCampaignConfigDocument document)
     {
-        if (document.SchemaVersion < 2)
+        foreach (var filter in document.Filters)
         {
-            foreach (var filter in document.Filters)
+            if (document.SchemaVersion < 2)
             {
                 MigrateLegacyAduToFraction(filter);
+            }
+            else
+            {
+                filter.TargetAdu = null;
+                filter.AduTolerance = null;
             }
         }
 
@@ -69,14 +68,17 @@ public static class FilterCampaignConfigMigrator
     /// </summary>
     public static void MigrateLegacyAduToFraction(FilterCampaignSettings filter)
     {
-        if (filter.TargetAdu > 0)
+        if (filter.TargetAdu is double targetAdu && targetAdu > 0)
         {
-            filter.TargetHistogramFraction = Math.Clamp(filter.TargetAdu / PluginIdentity.LegacyMigrationMaxAdu, 0d, 1d);
+            filter.TargetHistogramFraction = Math.Clamp(targetAdu / PluginIdentity.LegacyMigrationMaxAdu, 0d, 1d);
+            filter.TargetToleranceFraction = filter.AduTolerance is double tolerance && tolerance > 0
+                ? tolerance / targetAdu
+                : PluginIdentity.DefaultTargetToleranceFraction;
         }
 
-        filter.TargetToleranceFraction = filter.TargetAdu > 0 && filter.AduTolerance > 0
-            ? filter.AduTolerance / filter.TargetAdu
-            : PluginIdentity.DefaultTargetToleranceFraction;
+        // Legacy fields are migration input only and are not written back.
+        filter.TargetAdu = null;
+        filter.AduTolerance = null;
     }
 }
 
@@ -204,8 +206,6 @@ public sealed class JsonFilterCampaignConfigRepository
                     : Math.Max(1, (int)(defaults.TargetCount * 0.6)),
                 TargetHistogramFraction = seed?.TargetHistogramFraction > 0 ? seed.TargetHistogramFraction : defaults.TargetHistogramFraction,
                 TargetToleranceFraction = seed?.TargetToleranceFraction > 0 ? seed.TargetToleranceFraction : defaults.TargetToleranceFraction,
-                TargetAdu = seed?.TargetAdu > 0 ? seed.TargetAdu : defaults.TargetAdu,
-                AduTolerance = seed?.AduTolerance > 0 ? seed.AduTolerance : defaults.AduTolerance,
                 MinExposureSeconds = seed?.MinExposureSeconds > 0 ? seed.MinExposureSeconds : defaults.MinExposureSeconds,
                 MaxExposureSeconds = seed?.MaxExposureSeconds > 0 ? seed.MaxExposureSeconds : defaults.MaxExposureSeconds,
                 Gain = seed?.Gain ?? defaults.Gain,
@@ -230,8 +230,6 @@ public sealed class JsonFilterCampaignConfigRepository
         MinimumAcceptableCount = src.MinimumAcceptableCount,
         TargetHistogramFraction = src.TargetHistogramFraction,
         TargetToleranceFraction = src.TargetToleranceFraction,
-        TargetAdu = src.TargetAdu,
-        AduTolerance = src.AduTolerance,
         MinExposureSeconds = src.MinExposureSeconds,
         MaxExposureSeconds = src.MaxExposureSeconds,
         Gain = src.Gain,

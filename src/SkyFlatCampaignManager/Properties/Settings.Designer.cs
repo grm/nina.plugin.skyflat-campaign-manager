@@ -40,10 +40,6 @@ namespace NINA.Plugin.SkyFlatCampaignManager.Properties {
         [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool DetailedLogging { get => ((bool)(this["DetailedLogging"])); set => this["DetailedLogging"] = value; }
 
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
-        public bool DryRun { get => ((bool)(this["DryRun"])); set => this["DryRun"] = value; }
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

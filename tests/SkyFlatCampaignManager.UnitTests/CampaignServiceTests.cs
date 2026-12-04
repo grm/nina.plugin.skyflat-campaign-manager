@@ -144,7 +144,7 @@ public class CampaignServiceTests
     public void Schema_migrator_sets_version()
     {
         var state = new CampaignState { SchemaVersion = 0 };
-        var migrated = CampaignSchemaMigrator.Migrate(state);
+        var migrated = CampaignSchemaMigrator.Migrate(state, "default");
         migrated.SchemaVersion.Should().Be(PluginIdentity.CurrentSchemaVersion);
     }
 

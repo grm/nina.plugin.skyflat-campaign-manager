@@ -37,7 +37,26 @@ Repository Strategy Providers  Estimator/   Window/Sun
 
 ## Exposure feasibility
 
-`IFlatExposureEstimator.Estimate(...)` returns both `UnclampedExposureSeconds` (the exposure the sky actually requires) and `ClampedExposureSeconds` (safe to command the camera with), plus an `ExposureFeasibility` (`TooShort` / `Feasible` / `TooLong`) computed from the **unclamped** value. `ExposureFeasibilityRules.CanImproveByWaiting(mode, feasibility)` encodes the direction-aware rule (e.g. evening + `TooShort` ⇒ sky still brightening the exposure need, wait may help; evening + `TooLong` ⇒ already too dark for this filter, waiting never helps). Every incomplete, enabled filter not yet parked in the session's `unavailableFilters` set is evaluated for feasibility each loop iteration before the runner gives up — not just the filter the strategy would prefer — so a still-feasible broadband filter is never abandoned just because a narrowband filter's exposure need has drifted out of range.
+`IFlatExposureEstimator.Estimate(...)` screens filters that have not yet been measured in this session. It returns both `UnclampedExposureSeconds` (the exposure the sky actually requires) and `ClampedExposureSeconds` (safe to command the camera with), plus an `ExposureFeasibility` (`TooShort` / `Feasible` / `TooLong`) computed from the **unclamped** value. `ExposureFeasibilityRules.CanImproveByWaiting(mode, feasibility)` encodes the direction-aware rule (e.g. evening + `TooShort` ⇒ sky still brightening the exposure need, wait may help; evening + `TooLong` ⇒ already too dark for this filter, waiting never helps). Every incomplete, enabled filter not yet parked in the session's `unavailableFilters` set is evaluated for feasibility each loop iteration before the runner gives up — not just the filter the strategy would prefer — so a still-feasible broadband filter is never abandoned just because a narrowband filter's exposure need has drifted out of range.
+
+## Native NINA Twilight Sky Flats
+
+Verified against NINA tag `Version-3.2` (`2393eae`), which matches NuGet `NINA.Plugin` 3.2.0.9001. The instruction is the public class `NINA.Sequencer.SequenceItem.FlatDevice.SkyFlat`.
+
+SFCM does **not** call `SkyFlat.Execute`. That method cannot preserve the campaign counter:
+
+- A probe is saved inside `DetermineExposureTime` as soon as the **mean** ADU is inside `HistogramMath` tolerance. `IImageSaveMediator.BeforeImageSaved` and `BeforeFinalizeImageSaved` carry no cancel flag.
+- `IImageSaveController.Enqueue` only queues the file. `ImageSaved` is raised later on a background task, including after a failure has already been swallowed. The instruction therefore cannot tell the caller how many files were actually written.
+- In 3.2, `TakeSkyFlats` increments `LoopCondition.CompletedIterations` before the capture and does not roll it back when the frame is outside tolerance or the predicted exposure leaves `[MinExposure, MaxExposure]`. The "incomplete captures no longer count" fix is in the 3.3 nightly notes, not in 3.2.
+- Median and saturated-pixel fraction are not part of `SkyFlat`.
+
+What SFCM does use is the public nested type `SkyFlat.SkyFlatExposureDetermination`, which is the twilight exposure step NINA runs after a measured ADU (`CameraIsLinear = true`, the ADU-history path). `NinaTwilightExposureEngine` keeps one determination for the filter just measured and constructs a new one when the filter changes. That matches NINA, because the history list is a private static field reset by every new determination and cannot track two filters at once. The private non-linear Tyson fallback inside `DetermineExposureTime` is not callable; if the native prediction is missing, non-finite, or the mean ADU is at or below 0.1, the engine falls back to `ProportionalTwilightExposureEngine`.
+
+Capture, validation, and saving stay in SFCM. `NinaCameraAcquisitionService` still measures first and calls `IImageSaveMediator.Enqueue` only after `DefaultFlatFrameValidator` accepts the frame. Acceptance is the **median** histogram level plus the configured saturation limit. The mean is what the native exposure model consumes. A rejected probe is discarded. A frame that validates but fails to save is not accepted. Readout mode, when set to a value other than -1, is applied with `ICameraMediator.SetReadoutModeForNormalImages` before the exposure. `CaptureSequence` itself has no readout-mode field in 3.2; NINA sets it as a separate camera command (`SetReadoutMode`).
+
+Filter order is an explicit sequencer property (`FilterStrategy` on the container, `Strategy` on the legacy instruction). `FilterSelectionStrategyFactory` never maps `Manual` onto `Adaptive`. Manual uses `ManualEveningOrder` or `ManualMorningOrder` for the resolved mode, including after a restart. The other strategies are unchanged and described by `FilterOrderStrategyDescriptions`.
+
+SQM remains optional. It is only an anticipation sample. A missing or disconnected weather source does not fail the session, and it is not an input to `SkyFlat`.
 
 ## Wait timers
 
@@ -57,8 +76,11 @@ When the astronomical window closes or max duration is hit with remaining flats,
 
 ## NINA APIs (verified)
 
+- `SkyFlat.SkyFlatExposureDetermination.GetNextExposureTime` (exposure step only; `SkyFlat.Execute` is not used — see above)
+- `ICameraMediator.SetReadoutModeForNormalImages`
 - `IImagingMediator.CaptureImage` / `PrepareImage`
-- `IImageSaveMediator.Enqueue`
+- `IImageSaveMediator.Enqueue` (only after SFCM accepts the frame)
+- `IImageData.Data.FlatArray` for the central-ROI saturation fraction
 - `CaptureSequence.ImageTypes.FLAT`
 - `IImageStatistics.Median` / `Mean` / `StDev` / `Max` / `Min`
 - `ICameraSettings.BitDepth` (effective full-scale ADU; see `docs/INVESTIGATION.md` §4)

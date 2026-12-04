@@ -13,14 +13,14 @@ public static class PluginIdentity
     public const string OptionsDataTemplateKey = "Sky Flat Campaign Manager_Options";
     public const string PluginGuid = "60fa0ecc-a71d-49a9-9890-274d3d5ff1d8";
     public const string Version = "0.0.11";
-    public const int CurrentSchemaVersion = 1;
+
+    /// <summary>
+    /// Campaign JSON schema. v1 → v2 adds the saved-flat ledger (<c>savedFlats</c>) and
+    /// <c>campaignKey</c>; accepted counts are carried over unchanged.
+    /// </summary>
+    public const int CurrentSchemaVersion = 2;
+
     public const int DefaultCampaignValidityDays = 60;
-
-    /// <summary>Legacy raw-ADU target, retained only for backward-compatible migration of pre-fraction settings.</summary>
-    public const double DefaultTargetAdu = 25000d;
-
-    /// <summary>Legacy raw-ADU tolerance (fixed ADU count), retained only for backward-compatible migration.</summary>
-    public const double DefaultAduTolerance = 2500d;
 
     /// <summary>Full-scale ADU assumed only when migrating pre-existing TargetAdu/AduTolerance settings that predate normalized histogram fractions. Never assumed for live image validation.</summary>
     public const double LegacyMigrationMaxAdu = 65535d;
@@ -38,4 +38,13 @@ public static class PluginIdentity
     public const double DefaultMaxSaturationFraction = 0.01d;
     public const double DefaultSunSafetySeparationDegrees = 30d;
     public const int DefaultMaxRejectedAttemptsPerFilter = 8;
+
+    /// <summary>How long the runner waits, after a native Sky Flat batch, for NINA to confirm that forwarded files were written.</summary>
+    public const double SaveConfirmationTimeoutSeconds = 60d;
+
+    /// <summary>After a session ends, late NINA save confirmations are still recorded for this long (NINA's own write timeout is 5 minutes).</summary>
+    public const double LateSaveConfirmationWindowMinutes = 6d;
+
+    /// <summary>Lower bound for the retry delay after NINA reports that the sky is not ready for a filter yet. A native retry costs a full exposure search.</summary>
+    public const double MinimumRetryWaitSeconds = 10d;
 }

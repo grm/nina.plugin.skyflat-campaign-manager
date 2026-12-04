@@ -11,6 +11,7 @@ using NINA.Plugin.SkyFlatCampaignManager.Properties;
 using NINA.Plugin.SkyFlatCampaignManager.Services;
 using NINA.Plugin.SkyFlatCampaignManager.ViewModels;
 using SkyFlatCampaignManager.Core;
+using SkyFlatCampaignManager.Core.Campaigns;
 
 namespace NINA.Plugin.SkyFlatCampaignManager;
 
@@ -38,14 +39,17 @@ public class SkyFlatCampaignManagerPlugin : PluginBase, INotifyPropertyChanged
         ReloadFilterConfigCommand = new PluginRelayCommand(ReloadFilterConfig);
         SaveFilterConfigCommand = new PluginRelayCommand(SaveFilterConfig);
         ApplyDefaultsToFiltersCommand = new PluginRelayCommand(ApplyDefaultsToFilters);
+        RefreshCampaignProgressCommand = new PluginRelayCommand(RefreshCampaignProgress);
 
         _profileService.ProfileChanged += (_, _) =>
         {
             RaisePropertyChanged(nameof(ProfileId));
             ReloadFilterConfig();
+            RefreshCampaignProgress();
         };
 
         ReloadFilterConfig();
+        RefreshCampaignProgress();
     }
 
     public string ProfileId => _profileService.ActiveProfile?.Id.ToString() ?? string.Empty;
@@ -55,6 +59,27 @@ public class SkyFlatCampaignManagerPlugin : PluginBase, INotifyPropertyChanged
     public ICommand ReloadFilterConfigCommand { get; }
     public ICommand SaveFilterConfigCommand { get; }
     public ICommand ApplyDefaultsToFiltersCommand { get; }
+    public ICommand RefreshCampaignProgressCommand { get; }
+
+    private string _progressCampaignKey = "default";
+    private IReadOnlyList<FilterProgressRow> _campaignProgress = Array.Empty<FilterProgressRow>();
+
+    /// <summary>Campaign key whose per-filter progress is displayed (same key as on the sequencer item).</summary>
+    public string ProgressCampaignKey
+    {
+        get => _progressCampaignKey;
+        set { _progressCampaignKey = string.IsNullOrWhiteSpace(value) ? "default" : value; RaisePropertyChanged(); RefreshCampaignProgress(); }
+    }
+
+    /// <summary>Validated / target / minimum / remaining per filter for <see cref="ProgressCampaignKey"/>.</summary>
+    public IReadOnlyList<FilterProgressRow> CampaignProgress
+    {
+        get => _campaignProgress;
+        private set { _campaignProgress = value; RaisePropertyChanged(); }
+    }
+
+    private void RefreshCampaignProgress()
+        => CampaignProgress = PluginServiceFactory.LoadProgress(_profileService, ProgressCampaignKey);
 
     public string FilterConfigStatus
     {
@@ -96,6 +121,7 @@ public class SkyFlatCampaignManagerPlugin : PluginBase, INotifyPropertyChanged
             RaisePropertyChanged();
             RaisePropertyChanged(nameof(EffectiveStateDirectory));
             ReloadFilterConfig();
+            RefreshCampaignProgress();
         }
     }
 
@@ -106,12 +132,6 @@ public class SkyFlatCampaignManagerPlugin : PluginBase, INotifyPropertyChanged
     {
         get => Settings.Default.DetailedLogging;
         set { Settings.Default.DetailedLogging = value; CoreUtil.SaveSettings(Settings.Default); RaisePropertyChanged(); }
-    }
-
-    public bool DryRun
-    {
-        get => Settings.Default.DryRun;
-        set { Settings.Default.DryRun = value; CoreUtil.SaveSettings(Settings.Default); RaisePropertyChanged(); }
     }
 
     public int DefaultTargetCount
@@ -185,6 +205,7 @@ public class SkyFlatCampaignManagerPlugin : PluginBase, INotifyPropertyChanged
         var list = FilterConfigs.Select(r => r.ToSettings()).ToList();
         PluginServiceFactory.SaveFilterSettings(_profileService, list);
         FilterConfigStatus = $"Saved {list.Count} filter(s) → {EffectiveStateDirectory}";
+        RefreshCampaignProgress();
     }
 
     private void ApplyDefaultsToFilters()

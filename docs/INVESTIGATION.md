@@ -150,3 +150,19 @@ NINA does **not** expose a dedicated `ISqmMediator`. Sky quality is part of weat
 ## 10. Phase gate
 
 Phase 1 complete. Proceed to Phase 2 (compilable skeleton) with the decisions above.
+
+## 11. Twilight Sky Flats in NINA 3.2 (verified 2026-12-03)
+
+Source: `NINA.Sequencer/SequenceItem/FlatDevice/SkyFlat.cs` at tag `Version-3.2`, commit `2393eae581145ed5b8114bf07c48ca2580540fd5`. This is the release line consumed by NuGet `NINA.Plugin` 3.2.0.9001. The 3.3 nightly note "incomplete captures no longer count as completed frames" is **not** in this tag.
+
+| API | Verified behavior | SFCM decision |
+|-----|-------------------|---------------|
+| `SkyFlat.Execute` | Private `DetermineExposureTime` saves via `IImageSaveMediator.Enqueue` when `HistogramMath.GetExposureAduState` says the **mean** is in tolerance. Probes outside that range are not saved. | Do not call `Execute`. It would persist frames before median/saturation validation. |
+| `BeforeImageSaved` / `BeforeFinalizeImageSaved` | `Func<object, TEventArgs, Task>` with no cancel flag (`IImageSaveMediator.cs` at the same tag). | Cannot veto a native save. Throwing from the handler is an undocumented error path and surfaces a NINA save error. |
+| `ImageSaveController.Enqueue` | Returns when the image is queued. `ImageSaved` runs later in a fire-and-forget task. Save exceptions are logged, not returned to `SkyFlat`. | Cannot treat `Execute` completing as "N files were saved". |
+| `TakeSkyFlats` loop | `CompletedIterations` increments before capture. An out-of-tolerance frame `continue`s without a decrement. Predicted exposure outside min/max `break`s and `Execute` still returns successfully. | Do not use the loop counter as the campaign count. |
+| `SkyFlat.SkyFlatExposureDetermination` | Public nested class. `GetNextExposureTime()` with `CameraIsLinear = true` is the ADU-history prediction. History is a **private static** list reset by every constructor. `springTwilight` / `todayTwilight` are used only by the non-linear branch. | Call it for the next exposure of the filter just measured. Start a new instance when the filter changes. Do not use it to screen every filter in one pass. |
+| `ITwilightCalculator.GetTwilightDuration` | Public. Required only for the private non-linear branch. | Not required while the linear ADU path is used. |
+| `ICameraMediator.SetReadoutModeForNormalImages(short)` | Used by `SetReadoutMode`. `CaptureSequence` has no readout-mode property. | Apply the per-filter index before capture when it is not -1. |
+| `IImageStatistics` | `Median`, `Mean`, `StDev`, `Min`, `Max`. No saturated-pixel fraction. | Median and mean come from NINA. Saturation is computed from `IImageData.Data.FlatArray` with `RobustImageStatisticsCalculator`. |
+| Rotator | Not used. | No angle handling. |

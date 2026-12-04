@@ -9,10 +9,10 @@ public class FilterCampaignConfigTests
     [Fact]
     public void Merge_overlays_saved_settings_by_filter_name()
     {
-        var defaults = new FilterCampaignDefaults { TargetCount = 50, TargetAdu = 25000, Gain = -1 };
+        var defaults = new FilterCampaignDefaults { TargetCount = 50, Gain = -1 };
         var saved = new List<FilterCampaignSettings>
         {
-            new() { FilterName = "Ha", TargetCount = 40, Gain = 120, Offset = 30, TargetAdu = 28000, Enabled = true }
+            new() { FilterName = "Ha", TargetCount = 40, Gain = 120, Offset = 30, TargetHistogramFraction = 0.42, ReadoutMode = 1, Enabled = true }
         };
 
         var merged = JsonFilterCampaignConfigRepository.MergeWithWheel(
@@ -29,7 +29,8 @@ public class FilterCampaignConfigTests
         merged[1].Gain.Should().Be(120);
         merged[1].Offset.Should().Be(30);
         merged[1].TargetCount.Should().Be(40);
-        merged[1].TargetAdu.Should().Be(28000);
+        merged[1].TargetHistogramFraction.Should().Be(0.42);
+        merged[1].ReadoutMode.Should().Be(1);
 
         merged[2].FilterName.Should().Be("OIII");
         merged[2].Gain.Should().Be(-1);

@@ -7,6 +7,10 @@ public enum CampaignMode
     Morning = 2
 }
 
+/// <summary>
+/// Filter order strategies. Numeric values are persisted in NINA sequence JSON and must not change.
+/// See <see cref="Filters.FilterOrdering"/> and <see cref="Filters.FilterOrderStrategyDescriptions"/>.
+/// </summary>
 public enum FilterOrderStrategyKind
 {
     Adaptive = 0,
@@ -32,12 +36,6 @@ public enum TrackingMode
     KeepTracking = 1
 }
 
-public enum WhenNoFlatsRequiredAction
-{
-    SucceedImmediately = 0,
-    WaitUntilRequired = 1
-}
-
 public enum WhenNoFilterFeasibleAction
 {
     PartialSuccess = 0,
@@ -49,11 +47,4 @@ public enum OnFilterErrorAction
 {
     Stop = 0,
     ContinueNextFilter = 1
-}
-
-public enum SkyBrightnessSourceMode
-{
-    Camera = 0,
-    Sqm = 1,
-    Hybrid = 2
 }

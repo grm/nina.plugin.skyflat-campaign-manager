@@ -1,63 +1,81 @@
 using SkyFlatCampaignManager.Core.Acquisition;
+using SkyFlatCampaignManager.Core.Campaigns;
 
 namespace SkyFlatCampaignManager.Core.Equipment;
 
-public interface ICameraAcquisitionService
+/// <summary>
+/// Runs one batch of NINA's native Twilight Sky Flats for a single filter. The NINA adapter builds
+/// a <c>SkyFlat</c> instruction and hands it a save mediator that asks <see cref="FlatBatchRequest.Gate"/>
+/// before forwarding each frame to NINA's real save queue. Exposure search, twilight compensation,
+/// capture, filter change and dithering are NINA's; acceptance and counting are SFCM's.
+/// </summary>
+public interface ISkyFlatBatchExecutor
 {
-    bool IsConnected { get; }
-    Task<CapturedFlatFrame> CaptureFlatAsync(FlatCaptureRequest request, CancellationToken cancellationToken = default);
+    bool IsCameraConnected { get; }
+    bool IsFilterWheelConnected { get; }
 
     /// <summary>
-    /// Commits a previously captured frame to NINA's image-save pipeline. Implementations that do
-    /// not support deferred saving may simply report success. The real NINA adapter keeps the image
-    /// in memory until the session runner has validated it.
+    /// Subscribes to NINA's "file written" notification. <paramref name="onSaved"/> receives the frame
+    /// key previously passed to <see cref="IFlatSaveGate.EvaluateAsync"/> and the written file path.
+    /// It is only called after the file exists on disk.
     /// </summary>
-    Task<bool> SaveCapturedFlatAsync(CapturedFlatFrame frame, CancellationToken cancellationToken = default)
-        => Task.FromResult(true);
+    IDisposable SubscribeSaveConfirmations(Func<object, string, Task> onSaved);
 
-    /// <summary>Releases a deferred capture without saving it.</summary>
-    Task DiscardCapturedFlatAsync(CapturedFlatFrame frame, CancellationToken cancellationToken = default)
-        => Task.CompletedTask;
+    /// <summary>
+    /// Runs NINA's Twilight Sky Flats for <see cref="FlatBatchRequest.Count"/> frames. Cancellation is
+    /// propagated as <see cref="OperationCanceledException"/>. NINA's own "cannot reach the target"
+    /// failures are returned in the result rather than thrown; any other exception is thrown.
+    /// </summary>
+    Task<FlatBatchResult> RunBatchAsync(FlatBatchRequest request, CancellationToken cancellationToken);
 }
 
-public sealed class FlatCaptureRequest
+public sealed class FlatBatchRequest
 {
+    public FilterCampaignSettings Filter { get; init; } = new();
+    public int Count { get; init; }
+    public CampaignMode Mode { get; init; }
+    public string CampaignId { get; init; } = string.Empty;
+    public bool Dither { get; init; }
+    public IFlatSaveGate Gate { get; init; } = null!;
+}
+
+public sealed class FlatBatchResult
+{
+    /// <summary>NINA stopped the batch with its own failure (exposure search failed or the predicted exposure left the limits).</summary>
+    public bool NativeFailure { get; init; }
+
+    public string? FailureMessage { get; init; }
+
+    /// <summary>Last mean level NINA measured, as a fraction of full scale, when known.</summary>
+    public double? LastMeanFraction { get; init; }
+
+    /// <summary>Last exposure NINA tried during its exposure search, when known.</summary>
+    public double? LastExposureSeconds { get; init; }
+}
+
+/// <summary>Decides, before NINA writes it, whether a frame may be saved.</summary>
+public interface IFlatSaveGate
+{
+    /// <param name="frameKey">Opaque reference that identifies the frame in the later save confirmation.</param>
+    Task<FlatGateDecision> EvaluateAsync(object frameKey, FlatFrameObservation frame);
+}
+
+public sealed class FlatFrameObservation
+{
+    public ImageStatisticsResult Statistics { get; init; } = new();
     public string FilterName { get; init; } = string.Empty;
     public double ExposureSeconds { get; init; }
     public int Gain { get; init; } = -1;
     public int Offset { get; init; } = -1;
-    public int BinningX { get; init; } = 1;
-    public int BinningY { get; init; } = 1;
-    public bool SaveImage { get; init; } = true;
-    public bool DryRun { get; init; }
-    public string? CampaignId { get; init; }
-    public string? SessionMode { get; init; }
 }
 
-public sealed class CapturedFlatFrame
+public sealed class FlatGateDecision
 {
-    public bool Success { get; init; }
-    public bool Saved { get; init; }
-    public string FilterName { get; init; } = string.Empty;
-    public double ExposureSeconds { get; init; }
-    public int Gain { get; init; }
-    public int Offset { get; init; }
-    public ImageStatisticsResult Statistics { get; init; } = new();
-    public string? Error { get; init; }
+    /// <summary>True: forward the frame to NINA's save queue. False: drop it; nothing is written.</summary>
+    public bool Save { get; init; }
 
-    /// <summary>
-    /// Opaque adapter-owned handle for a capture waiting to be either saved or discarded. Core code
-    /// never interprets it; this keeps NINA image objects out of the Core assembly.
-    /// </summary>
-    public string? DeferredSaveToken { get; init; }
-}
-
-public interface IFilterWheelService
-{
-    bool IsConnected { get; }
-    IReadOnlyList<string> FilterNames { get; }
-    Task ChangeFilterAsync(string filterName, CancellationToken cancellationToken = default);
-    string? CurrentFilterName { get; }
+    public string Reason { get; init; } = string.Empty;
+    public FlatValidationResult? Validation { get; init; }
 }
 
 public interface IMountPositioningService
@@ -69,23 +87,18 @@ public interface IMountPositioningService
 
 public sealed class MountPointingRequest
 {
-    public Campaigns.MountPointingMode Mode { get; init; }
-    public Campaigns.TrackingMode Tracking { get; init; }
+    public MountPointingMode Mode { get; init; }
+    public TrackingMode Tracking { get; init; }
     public double? AltitudeDegrees { get; init; }
     public double? AzimuthDegrees { get; init; }
     public double? SunOffsetDegrees { get; init; }
     public double MinSunSeparationDegrees { get; init; } = PluginIdentity.DefaultSunSafetySeparationDegrees;
-    public bool DitherBetweenFrames { get; init; }
     public bool RestoreAtEnd { get; init; }
 }
 
-public interface IEquipmentHealthCheck
+public sealed class NoOpMountPositioningService : IMountPositioningService
 {
-    EquipmentHealthResult Check();
-}
-
-public sealed class EquipmentHealthResult
-{
-    public bool Ok { get; init; }
-    public List<string> Issues { get; init; } = new();
+    public bool IsConnected => false;
+    public Task EnsureSafePointingAsync(MountPointingRequest request, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task RestoreIfRequestedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

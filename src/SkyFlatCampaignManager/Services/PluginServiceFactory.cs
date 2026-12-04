@@ -4,16 +4,10 @@ using NINA.Equipment.Interfaces.Mediator;
 using NINA.Plugin.SkyFlatCampaignManager.Adapters;
 using NINA.Plugin.SkyFlatCampaignManager.Properties;
 using NINA.Profile.Interfaces;
-using NINA.WPF.Base.Interfaces.Mediator;
-using NINA.WPF.Base.Interfaces.ViewModel;
 using SkyFlatCampaignManager.Core;
-using SkyFlatCampaignManager.Core.Acquisition;
 using SkyFlatCampaignManager.Core.Astronomy;
-using SkyFlatCampaignManager.Core.Brightness;
 using SkyFlatCampaignManager.Core.Campaigns;
 using SkyFlatCampaignManager.Core.Equipment;
-using SkyFlatCampaignManager.Core.Notifications;
-using SkyFlatCampaignManager.Core.Simulation;
 using SkyFlatCampaignManager.Core.Utilities;
 
 namespace NINA.Plugin.SkyFlatCampaignManager.Services;
@@ -43,7 +37,6 @@ public static class PluginServiceFactory
             ValidityDays = Settings.Default.ValidityDays,
             AutoStartExpiredCampaign = Settings.Default.AutoStartExpiredCampaign,
             DetailedLogging = Settings.Default.DetailedLogging,
-            DryRun = Settings.Default.DryRun,
             SunSafetySeparationDegrees = Settings.Default.SunSafetySeparationDegrees
         };
     }
@@ -51,30 +44,20 @@ public static class PluginServiceFactory
     public static JsonFilterCampaignConfigRepository CreateFilterConfigRepository()
         => new(new RealFileSystem(), ResolveStateDirectory());
 
-    public static FilterCampaignDefaults CreateFilterDefaults()
+    public static FilterCampaignDefaults CreateFilterDefaults(int? targetOverride = null) => new()
     {
-        var targetHistogramFraction = Math.Clamp(Settings.Default.DefaultTargetHistogramPercent / 100.0, 0d, 1d);
-        var targetToleranceFraction = Math.Max(0d, Settings.Default.DefaultTargetTolerancePercent / 100.0);
+        TargetCount = targetOverride ?? Settings.Default.DefaultTargetCount,
+        TargetHistogramFraction = Math.Clamp(Settings.Default.DefaultTargetHistogramPercent / 100.0, 0d, 1d),
+        TargetToleranceFraction = Math.Max(0d, Settings.Default.DefaultTargetTolerancePercent / 100.0),
+        MinExposureSeconds = PluginIdentity.DefaultMinExposureSeconds,
+        MaxExposureSeconds = PluginIdentity.DefaultMaxExposureSeconds,
+        Gain = -1,
+        Offset = -1,
+        BinningX = 1,
+        BinningY = 1
+    };
 
-        return new FilterCampaignDefaults
-        {
-            TargetCount = Settings.Default.DefaultTargetCount,
-            TargetHistogramFraction = targetHistogramFraction,
-            TargetToleranceFraction = targetToleranceFraction,
-            // Legacy ADU fields are derived only for backward compatibility with any code/tooling
-            // still reading them; live acceptance always uses the fraction fields above.
-            TargetAdu = targetHistogramFraction * PluginIdentity.LegacyMigrationMaxAdu,
-            AduTolerance = targetHistogramFraction * PluginIdentity.LegacyMigrationMaxAdu * targetToleranceFraction,
-            MinExposureSeconds = PluginIdentity.DefaultMinExposureSeconds,
-            MaxExposureSeconds = PluginIdentity.DefaultMaxExposureSeconds,
-            Gain = -1,
-            Offset = -1,
-            BinningX = 1,
-            BinningY = 1
-        };
-    }
-
-    public static List<FilterCampaignSettings> CreateFilterSettings(IProfileService profileService, int? targetOverride = null)
+    public static List<FilterCampaignSettings> CreateFilterSettings(IProfileService profileService)
     {
         var filters = profileService.ActiveProfile?.FilterWheelSettings?.FilterWheelFilters;
         if (filters is null)
@@ -83,26 +66,16 @@ public static class PluginServiceFactory
         }
 
         var profileId = profileService.ActiveProfile?.Id.ToString() ?? "default";
-        var repo = CreateFilterConfigRepository();
-        var saved = repo.Load(profileId).Filters;
-
-        var names = filters
-            .Where(f => !string.IsNullOrWhiteSpace(f.Name))
-            .Select(f => f.Name)
-            .ToList();
-
+        var saved = CreateFilterConfigRepository().Load(profileId).Filters;
+        var names = filters.Where(f => !string.IsNullOrWhiteSpace(f.Name)).Select(f => f.Name).ToList();
         var defaults = CreateFilterDefaults();
 
+        // First-time seed from NINA's Flat Wizard settings (gain/offset/binning/exposure limits).
         var seed = new Dictionary<string, FilterCampaignSettings>(StringComparer.OrdinalIgnoreCase);
         foreach (var filter in filters)
         {
-            if (string.IsNullOrWhiteSpace(filter.Name))
-            {
-                continue;
-            }
-
             var fw = filter.FlatWizardFilterSettings;
-            if (fw is null)
+            if (string.IsNullOrWhiteSpace(filter.Name) || fw is null)
             {
                 continue;
             }
@@ -119,40 +92,11 @@ public static class PluginServiceFactory
                 MaxExposureSeconds = fw.MaxFlatExposureTime > 0 ? fw.MaxFlatExposureTime : PluginIdentity.DefaultMaxExposureSeconds,
                 TargetHistogramFraction = defaults.TargetHistogramFraction,
                 TargetToleranceFraction = defaults.TargetToleranceFraction,
-                TargetAdu = defaults.TargetAdu,
-                AduTolerance = defaults.AduTolerance,
                 TargetCount = defaults.TargetCount
             };
         }
 
-        if (targetOverride is int t)
-        {
-            defaults = new FilterCampaignDefaults
-            {
-                TargetCount = t,
-                TargetHistogramFraction = defaults.TargetHistogramFraction,
-                TargetToleranceFraction = defaults.TargetToleranceFraction,
-                TargetAdu = defaults.TargetAdu,
-                AduTolerance = defaults.AduTolerance,
-                MinExposureSeconds = defaults.MinExposureSeconds,
-                MaxExposureSeconds = defaults.MaxExposureSeconds,
-                Gain = defaults.Gain,
-                Offset = defaults.Offset,
-                BinningX = defaults.BinningX,
-                BinningY = defaults.BinningY
-            };
-        }
-
-        var merged = JsonFilterCampaignConfigRepository.MergeWithWheel(names, saved, defaults, seed);
-        if (targetOverride is int overrideCount)
-        {
-            foreach (var f in merged)
-            {
-                f.TargetCount = overrideCount;
-            }
-        }
-
-        return merged;
+        return JsonFilterCampaignConfigRepository.MergeWithWheel(names, saved, defaults, seed);
     }
 
     public static void SaveFilterSettings(IProfileService profileService, IEnumerable<FilterCampaignSettings> filters)
@@ -163,99 +107,54 @@ public static class PluginServiceFactory
 
     public static SkyFlatSessionRunner CreateRunner(
         IProfileService profileService,
-        ICameraMediator cameraMediator,
-        IFilterWheelMediator filterWheelMediator,
         ITelescopeMediator telescopeMediator,
-        IImagingMediator imagingMediator,
-        IImageSaveMediator imageSaveMediator,
-        IImageHistoryVM imageHistoryVM,
-        IWeatherDataMediator weatherDataMediator,
-        bool useSqm,
-        bool simulation,
+        ISkyFlatBatchExecutor executor,
         Action<string>? log = null)
     {
-        var fs = new RealFileSystem();
-        var clock = new SystemClock();
-        var repo = new JsonCampaignRepository(fs, ResolveStateDirectory());
-        var campaigns = new CampaignService(repo, clock);
-
-        ICameraAcquisitionService camera;
-        IFilterWheelService wheel;
-        IMountPositioningService mount;
-        ISunAltitudeProvider sun;
-        ISkyBrightnessProvider brightness;
-
-        if (simulation || Settings.Default.DryRun && cameraMediator.GetInfo()?.Connected != true)
-        {
-            var sim = new SkySimulatorOptions();
-            var names = CreateFilterSettings(profileService).Select(f => f.FilterName).ToList();
-            if (names.Count == 0) names.Add("L");
-            camera = new SimulatedCameraAcquisitionService(sim);
-            wheel = new SimulatedFilterWheelService(names, sim);
-            mount = new NoOpMountPositioningService();
-            sun = new NinaSunAltitudeProvider(profileService);
-            brightness = new CameraSkyBrightnessProvider(async ct =>
-            {
-                var frame = await camera.CaptureFlatAsync(new FlatCaptureRequest { FilterName = names[0], ExposureSeconds = 0.5, DryRun = true, SaveImage = false }, ct);
-                return new SkyBrightnessSample
-                {
-                    CapturedAtUtc = DateTime.UtcNow,
-                    CameraMedianAdu = frame.Statistics.MedianAdu,
-                    Source = "Camera"
-                };
-            });
-        }
-        else
-        {
-            camera = new NinaCameraAcquisitionService(profileService, cameraMediator, imagingMediator, imageSaveMediator, imageHistoryVM, log);
-            wheel = new NinaFilterWheelService(profileService, filterWheelMediator);
-            mount = new NinaMountPositioningService(profileService, telescopeMediator, log);
-            sun = new NinaSunAltitudeProvider(profileService);
-            var cameraProvider = new CameraSkyBrightnessProvider(async ct =>
-            {
-                // Anticipation probe is best-effort; session still validates each flat.
-                return new SkyBrightnessSample { CapturedAtUtc = DateTime.UtcNow, Source = "Camera" };
-            });
-
-            if (useSqm)
-            {
-                var sqm = new SqmSkyBrightnessProvider(async ct =>
-                {
-                    await Task.CompletedTask;
-                    var info = weatherDataMediator.GetInfo();
-                    if (info is null || !info.Connected || double.IsNaN(info.SkyQuality))
-                    {
-                        return (null, null);
-                    }
-
-                    return (info.SkyQuality, DateTime.UtcNow);
-                }, clock, Settings.Default.ValidityDays > 0 ? 120 : 120);
-
-                brightness = new HybridSkyBrightnessProvider(cameraProvider, sqm, log);
-            }
-            else
-            {
-                brightness = cameraProvider;
-            }
-        }
-
+        log ??= m => Logger.Info($"[{PluginIdentity.ShortName}] {m}");
         return new SkyFlatSessionRunner(
-            campaigns,
-            camera,
-            wheel,
-            mount,
-            new ProportionalFlatExposureEstimator(),
-            new DefaultFlatFrameValidator(),
+            CreateCampaignService(),
+            executor,
+            new NinaMountPositioningService(profileService, telescopeMediator, log),
             new AstronomicalWindowService(),
-            sun,
-            brightness,
+            new NinaSunAltitudeProvider(profileService),
             new NinaNotificationService(),
-            clock,
-            log ?? (m => Logger.Info($"[{PluginIdentity.ShortName}] {m}")));
+            new SystemClock(),
+            log);
     }
 
     public static ICampaignService CreateCampaignService()
+        => new CampaignService(new JsonCampaignRepository(new RealFileSystem(), ResolveStateDirectory()), new SystemClock());
+
+    /// <summary>Current SQM reading from NINA weather data (mag/arcsec²), or null. Never throws.</summary>
+    public static double? ReadSqm(IWeatherDataMediator weatherDataMediator)
     {
-        return new CampaignService(new JsonCampaignRepository(new RealFileSystem(), ResolveStateDirectory()), new SystemClock());
+        try
+        {
+            var info = weatherDataMediator.GetInfo();
+            return info is { Connected: true } && double.IsFinite(info.SkyQuality) ? info.SkyQuality : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Per-filter progress of a campaign for display. Never throws.</summary>
+    public static IReadOnlyList<FilterProgressRow> LoadProgress(IProfileService profileService, string? campaignKey)
+    {
+        try
+        {
+            var key = string.IsNullOrWhiteSpace(campaignKey) ? "default" : campaignKey;
+            var requirement = CreateCampaignService()
+                .EvaluateRequirementAsync(key, CreateOptionsFromSettings())
+                .GetAwaiter().GetResult();
+            return CampaignProgressReport.Build(requirement, CreateFilterSettings(profileService));
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning($"[{PluginIdentity.ShortName}] Could not load campaign progress: {ex.Message}");
+            return Array.Empty<FilterProgressRow>();
+        }
     }
 }

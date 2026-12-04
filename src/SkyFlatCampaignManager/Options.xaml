@@ -32,14 +32,7 @@
                     <CheckBox Grid.Column="1" IsChecked="{Binding DetailedLogging}" VerticalAlignment="Center"/>
                 </Grid>
 
-                <Grid Margin="0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Dry-run (no dangerous hardware commands / no file saves)" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <CheckBox Grid.Column="1" IsChecked="{Binding DryRun}" VerticalAlignment="Center"/>
-                </Grid>
+
 
                 <Grid Margin="0,4">
                     <Grid.ColumnDefinitions>
@@ -75,7 +68,7 @@
 
                 <TextBlock FontSize="16" FontWeight="SemiBold" Margin="0,20,0,6" Text="Per-filter campaign settings"/>
                 <TextBlock Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8"
-                           Text="Gain/Offset = -1 keeps the camera current value. New filters are seeded from Flat Wizard settings when available. Changes save automatically."/>
+                           Text="Gain/Offset = -1 keeps the camera default. Readout = -1 leaves the camera readout mode unchanged; any other value is the readout-mode index applied for that filter's flats, then restored. Eve#/Morn# are the evening/morning order of the Manual strategy; Prio is the User priority order. Target % and tolerance are passed to NINA Sky Flats (mean) and re-checked by SFCM on the ROI median. New filters are seeded from Flat Wizard settings. Changes save automatically."/>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <Button Content="Reload from filter wheel" Command="{Binding ReloadFilterConfigCommand}" Padding="10,4" Margin="0,0,8,0"/>
@@ -99,11 +92,11 @@
                         <DataGridTextColumn Header="Min OK" Binding="{Binding MinimumAcceptableCount, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
                         <DataGridTextColumn Header="Target %" Binding="{Binding TargetHistogramPercent, UpdateSourceTrigger=PropertyChanged}" Width="65"/>
                         <DataGridTextColumn Header="Tol % of target" Binding="{Binding TargetTolerancePercent, UpdateSourceTrigger=PropertyChanged}" Width="90"/>
-                        <DataGridTextColumn Header="≈ADU @16-bit" Binding="{Binding TargetAduPreview, Mode=OneWay}" IsReadOnly="True" Width="150"/>
                         <DataGridTextColumn Header="Gain" Binding="{Binding Gain, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
                         <DataGridTextColumn Header="Offset" Binding="{Binding Offset, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
                         <DataGridTextColumn Header="BinX" Binding="{Binding BinningX, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
                         <DataGridTextColumn Header="BinY" Binding="{Binding BinningY, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
+                        <DataGridTextColumn Header="Readout" Binding="{Binding ReadoutMode, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
                         <DataGridTextColumn Header="Min s" Binding="{Binding MinExposureSeconds, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
                         <DataGridTextColumn Header="Max s" Binding="{Binding MaxExposureSeconds, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
                         <DataGridTextColumn Header="Eve#" Binding="{Binding EveningOrder, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
@@ -114,8 +107,36 @@
 
                 <TextBlock Margin="0,6,0,0" Opacity="0.75" Text="{Binding FilterConfigStatus}" TextWrapping="Wrap"/>
 
+                <TextBlock FontSize="16" FontWeight="SemiBold" Margin="0,20,0,6" Text="Campaign progress"/>
+                <TextBlock Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Text="Validated = files NINA confirmed written after SFCM validation (ROI median, saturation, filter/gain/offset). Search probes, rejected frames and failed saves are never counted. Rejected = frames refused before save."/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="Campaign key" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox Width="140" Text="{Binding ProgressCampaignKey, UpdateSourceTrigger=LostFocus}"/>
+                    <Button Content="Refresh" Command="{Binding RefreshCampaignProgressCommand}" Padding="10,4" Margin="8,0,0,0"/>
+                </StackPanel>
+                <DataGrid ItemsSource="{Binding CampaignProgress, Mode=OneWay}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          MaxHeight="300"
+                          AlternatingRowBackground="#22FFFFFF">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Filter" Binding="{Binding FilterName, Mode=OneWay}" Width="90"/>
+                        <DataGridTextColumn Header="Validated" Binding="{Binding Validated, Mode=OneWay}" Width="70"/>
+                        <DataGridTextColumn Header="Target" Binding="{Binding Target, Mode=OneWay}" Width="60"/>
+                        <DataGridTextColumn Header="Minimum" Binding="{Binding Minimum, Mode=OneWay}" Width="65"/>
+                        <DataGridTextColumn Header="Remaining" Binding="{Binding Remaining, Mode=OneWay}" Width="75"/>
+                        <DataGridTextColumn Header="Rejected" Binding="{Binding Rejected, Mode=OneWay}" Width="65"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status, Mode=OneWay}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
                 <TextBlock Margin="0,16,0,0" TextWrapping="Wrap" Opacity="0.8"
-                           Text="Campaign key / mode / wait / SQM are set on the Advanced Sequencer instructions. SQM is optional via weather SkyQuality."/>
+                           Text="Campaign key, mode, filter order, waits and SQM are set on the Advanced Sequencer item. Acquisition uses NINA's Twilight Sky Flats; SQM is optional (weather SkyQuality) and only recorded with each saved flat."/>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

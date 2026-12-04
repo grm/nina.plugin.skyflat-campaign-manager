@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Exposure steps after a measured frame use NINA 3.2 `SkyFlat.SkyFlatExposureDetermination` (the native Twilight Sky Flats ADU-history model). SFCM still captures, validates, and saves the frame itself.
+- The sequencer container and the legacy instruction expose an explicit **Filter order**. **Manual** follows Eve# at dusk and Morn# at dawn, including after a resume, and is never replaced by Adaptive.
+- Per-filter readout mode is editable (`-1` leaves the camera unchanged) and is applied with NINA's readout-mode command before the exposure.
+- Saved-frame saturation now comes from the central ROI of the captured buffer, so the existing saturation limit can reject a frame before it is saved.
+
+### Fixed
+- Accepted-flat progress still ignores search probes, median/saturation rejects, and saves that fail. NINA 3.2's `SkyFlat.Execute` cannot make that guarantee, so it is not used.
+
 ## 0.0.11 — 2026-09-30
 
 ### Fixed

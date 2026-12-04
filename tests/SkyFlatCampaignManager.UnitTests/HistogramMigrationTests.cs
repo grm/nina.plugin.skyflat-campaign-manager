@@ -130,17 +130,32 @@ public class HistogramMigrationTests
     {
         var buf = new ushort[64 * 64];
         Array.Fill(buf, (ushort)(bitDepthMax / 2));
-        var stats = RobustImageStatisticsCalculator.Compute(buf, 64, 64, 0.7, maxAdu: (ushort)bitDepthMax);
+        var bitDepth = (int)Math.Round(Math.Log2(bitDepthMax + 1));
+        var stats = RobustImageStatisticsCalculator.Compute(buf, 64, 64, 0.7, bitDepth);
         stats.MaxAdu.Should().Be(bitDepthMax);
         stats.MedianFraction.Should().BeApproximately(0.5, 0.01);
     }
 
     [Fact]
-    public void Robust_statistics_default_to_65535_for_backward_compatibility()
+    public void Robust_statistics_never_guess_the_full_scale()
     {
         var buf = new ushort[10 * 10];
         Array.Fill(buf, (ushort)1000);
-        var stats = RobustImageStatisticsCalculator.Compute(buf, 10, 10, 1.0);
-        stats.MaxAdu.Should().Be(65535);
+        var stats = RobustImageStatisticsCalculator.Compute(buf, 10, 10, 1.0, bitDepth: 0);
+        stats.IsCorrupted.Should().BeTrue();
+        stats.MaxAdu.Should().Be(0);
+        FlatFrameValidator.Validate(stats, new FlatValidationRequest { TargetHistogramFraction = 0.5, TargetToleranceFraction = 0.1 })
+            .IsAccepted.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Saved_filter_configuration_no_longer_writes_legacy_adu_fields()
+    {
+        var fs = new MemoryFs();
+        var repo = new JsonFilterCampaignConfigRepository(fs, "/state");
+        repo.Save("p1", new[] { new FilterCampaignSettings { FilterName = "L", TargetAdu = 25000, AduTolerance = 2500, ReadoutMode = 2 } });
+        var json = fs.ReadAllText(repo.GetPath("p1"));
+        json.Should().NotContain("targetAdu").And.NotContain("aduTolerance");
+        repo.Load("p1").Filters.Single().ReadoutMode.Should().Be(2);
     }
 }

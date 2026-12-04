@@ -3,22 +3,21 @@ using System.IO;
 using System.Text;
 using Newtonsoft.Json;
 using NINA.Core.Model;
+using NINA.Core.Model.Equipment;
 using NINA.Core.Utility.Notification;
 using NINA.Equipment.Interfaces.Mediator;
+using NINA.Equipment.Model;
 using NINA.Plugin.SkyFlatCampaignManager.Adapters;
 using NINA.Plugin.SkyFlatCampaignManager.Services;
 using NINA.Profile.Interfaces;
 using NINA.Sequencer.SequenceItem;
 using NINA.WPF.Base.Interfaces.Mediator;
-using NINA.WPF.Base.Interfaces.ViewModel;
 using SkyFlatCampaignManager.Core;
-using SkyFlatCampaignManager.Core.Acquisition;
-using SkyFlatCampaignManager.Core.Equipment;
 
 namespace NINA.Plugin.SkyFlatCampaignManager.Sequencer.Instructions;
 
 [ExportMetadata("Name", "Sky Flat Diagnostic")]
-[ExportMetadata("Description", "Runs camera/filter/SQM/path/sun diagnostics for Sky Flat Campaign Manager.")]
+[ExportMetadata("Description", "Checks camera, filter wheel, SQM, paths, sun altitude and campaign progress. Optional test exposure measured exactly like SFCM's save gate (not saved).")]
 [ExportMetadata("Icon", "Plugin_Test_SVG")]
 [ExportMetadata("Category", "Sky Flat Campaign Manager")]
 [Export(typeof(ISequenceItem))]
@@ -30,8 +29,6 @@ public class SkyFlatDiagnosticInstruction : SequenceItem
     private readonly IFilterWheelMediator _filterWheelMediator;
     private readonly IWeatherDataMediator _weatherDataMediator;
     private readonly IImagingMediator _imagingMediator;
-    private readonly IImageSaveMediator _imageSaveMediator;
-    private readonly IImageHistoryVM _imageHistoryVM;
 
     [ImportingConstructor]
     public SkyFlatDiagnosticInstruction(
@@ -39,19 +36,16 @@ public class SkyFlatDiagnosticInstruction : SequenceItem
         ICameraMediator cameraMediator,
         IFilterWheelMediator filterWheelMediator,
         IWeatherDataMediator weatherDataMediator,
-        IImagingMediator imagingMediator,
-        IImageSaveMediator imageSaveMediator,
-        IImageHistoryVM imageHistoryVM)
+        IImagingMediator imagingMediator)
     {
         _profileService = profileService;
         _cameraMediator = cameraMediator;
         _filterWheelMediator = filterWheelMediator;
         _weatherDataMediator = weatherDataMediator;
         _imagingMediator = imagingMediator;
-        _imageSaveMediator = imageSaveMediator;
-        _imageHistoryVM = imageHistoryVM;
         TakeTestImage = true;
         TestExposureSeconds = 0.5;
+        CampaignKey = "default";
     }
 
     private SkyFlatDiagnosticInstruction(SkyFlatDiagnosticInstruction copyMe) : this(
@@ -59,20 +53,17 @@ public class SkyFlatDiagnosticInstruction : SequenceItem
         copyMe._cameraMediator,
         copyMe._filterWheelMediator,
         copyMe._weatherDataMediator,
-        copyMe._imagingMediator,
-        copyMe._imageSaveMediator,
-        copyMe._imageHistoryVM)
+        copyMe._imagingMediator)
     {
         CopyMetaData(copyMe);
         TakeTestImage = copyMe.TakeTestImage;
         TestExposureSeconds = copyMe.TestExposureSeconds;
+        CampaignKey = copyMe.CampaignKey;
     }
 
-    [JsonProperty]
-    public bool TakeTestImage { get; set; }
-
-    [JsonProperty]
-    public double TestExposureSeconds { get; set; }
+    [JsonProperty] public bool TakeTestImage { get; set; }
+    [JsonProperty] public double TestExposureSeconds { get; set; }
+    [JsonProperty] public string CampaignKey { get; set; }
 
     public string LastReport { get; private set; } = string.Empty;
 
@@ -83,17 +74,10 @@ public class SkyFlatDiagnosticInstruction : SequenceItem
         sb.AppendLine($"State dir: {PluginServiceFactory.ResolveStateDirectory()}");
         sb.AppendLine($"Camera connected: {_cameraMediator.GetInfo()?.Connected == true}");
         sb.AppendLine($"Filter wheel connected: {_filterWheelMediator.GetInfo()?.Connected == true}");
+        sb.AppendLine($"Profile camera bit depth: {_profileService.ActiveProfile.CameraSettings.BitDepth}");
 
-        var weather = _weatherDataMediator.GetInfo();
-        sb.AppendLine($"Weather connected: {weather?.Connected == true}");
-        if (weather?.Connected == true && !double.IsNaN(weather.SkyQuality))
-        {
-            sb.AppendLine($"SQM/SkyQuality: {weather.SkyQuality:F2} mag/arcsec²");
-        }
-        else
-        {
-            sb.AppendLine("SQM/SkyQuality: unavailable (optional)");
-        }
+        var sqm = PluginServiceFactory.ReadSqm(_weatherDataMediator);
+        sb.AppendLine(sqm is { } q ? $"SQM/SkyQuality: {q:F2} mag/arcsec²" : "SQM/SkyQuality: unavailable (optional)");
 
         var sun = new NinaSunAltitudeProvider(_profileService);
         sb.AppendLine($"Sun altitude: {sun.GetSunAltitudeDegrees(DateTime.UtcNow):F2}°");
@@ -102,37 +86,46 @@ public class SkyFlatDiagnosticInstruction : SequenceItem
         sb.AppendLine($"Image path set: {!string.IsNullOrWhiteSpace(path)}");
         sb.AppendLine($"Image path exists: {!string.IsNullOrWhiteSpace(path) && Directory.Exists(path)}");
 
+        sb.AppendLine($"Campaign '{CampaignKey}' (validated / target, minimum, remaining):");
+        foreach (var row in PluginServiceFactory.LoadProgress(_profileService, CampaignKey))
+        {
+            sb.AppendLine($"  {row.FilterName}: {row.Validated}/{row.Target}, min {row.Minimum}, remaining {row.Remaining} — {row.Status}");
+        }
+
         if (TakeTestImage && _cameraMediator.GetInfo()?.Connected == true)
         {
-            var cam = new NinaCameraAcquisitionService(
-                _profileService,
-                _cameraMediator,
-                _imagingMediator,
-                _imageSaveMediator,
-                _imageHistoryVM);
-            var filter = _filterWheelMediator.GetInfo()?.SelectedFilter?.Name ?? "L";
-            var frame = await cam.CaptureFlatAsync(new FlatCaptureRequest
+            var filterInfo = _filterWheelMediator.GetInfo()?.SelectedFilter;
+            var capture = new CaptureSequence
             {
-                FilterName = filter,
-                ExposureSeconds = TestExposureSeconds,
-                SaveImage = false,
-                DryRun = false
-            }, token).ConfigureAwait(false);
-            sb.AppendLine($"Test capture success: {frame.Success}");
-            sb.AppendLine($"Measured median histogram level: {frame.Statistics.MedianFraction * 100.0:F1}% / {frame.Statistics.MedianAdu:F0} ADU (max {frame.Statistics.MaxAdu:F0})");
-            var targetAdu = PluginIdentity.DefaultTargetHistogramFraction * frame.Statistics.MaxAdu;
-            var est = new ProportionalFlatExposureEstimator().EstimateNextExposureSeconds(
-                TestExposureSeconds,
-                Math.Max(1, frame.Statistics.MedianAdu),
-                targetAdu,
-                0.001,
-                30);
-            sb.AppendLine($"Estimated exposure for target histogram level ({PluginIdentity.DefaultTargetHistogramFraction * 100.0:F1}%): {est:F3}s");
+                ExposureTime = TestExposureSeconds,
+                Binning = new BinningMode(1, 1),
+                ImageType = CaptureSequence.ImageTypes.FLAT,
+                FilterType = filterInfo,
+                TotalExposureCount = 1
+            };
+            var exposureData = await _imagingMediator.CaptureImage(capture, token, progress).ConfigureAwait(false);
+            var imageData = await exposureData.ToImageData(progress, token).ConfigureAwait(false);
+            var stats = NinaFlatImageStatistics.Compute(imageData, PluginIdentity.DefaultRoiFraction);
+            if (stats.IsCorrupted)
+            {
+                sb.AppendLine($"Test capture unusable: {stats.CorruptionReason}");
+            }
+            else
+            {
+                sb.AppendLine($"Test capture ({filterInfo?.Name ?? "current filter"}, {TestExposureSeconds}s, not saved):");
+                sb.AppendLine($"  ROI median {stats.MedianFraction * 100.0:F1}% / {stats.MedianAdu:F0} ADU (full scale {stats.MaxAdu:F0})");
+                sb.AppendLine($"  ROI saturated pixels {stats.SaturatedFraction:P2}");
+                if (stats.MedianAdu > 0)
+                {
+                    var proportional = TestExposureSeconds * PluginIdentity.DefaultTargetHistogramFraction / Math.Max(1e-6, stats.MedianFraction);
+                    sb.AppendLine($"  Linear estimate for {PluginIdentity.DefaultTargetHistogramFraction:P0}: {proportional:F3}s (indicative; NINA's Sky Flats searches the real value)");
+                }
+            }
         }
 
         LastReport = sb.ToString();
         RaisePropertyChanged(nameof(LastReport));
-        var preview = LastReport.Length > 400 ? LastReport[..400] + "…" : LastReport;
+        var preview = LastReport.Length > 600 ? LastReport[..600] + "…" : LastReport;
         Notification.ShowInformation(preview);
         progress?.Report(new ApplicationStatus { Status = "SFCM diagnostic complete" });
     }

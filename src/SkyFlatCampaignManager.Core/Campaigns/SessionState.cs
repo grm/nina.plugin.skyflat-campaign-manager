@@ -1,20 +1,21 @@
 namespace SkyFlatCampaignManager.Core.Campaigns;
 
-/// <summary>Explicit session state machine for a sky-flat run.</summary>
+/// <summary>Session state reported to the sequencer UI and lifecycle events.</summary>
 public enum SessionState
 {
     Idle,
     CheckingCampaign,
     CheckingEquipment,
     WaitingForAstronomicalWindow,
-    MeasuringSky,
+    WaitingForFilter,
     SelectingFilter,
-    ChangingFilter,
-    EstimatingExposure,
-    Capturing,
-    Validating,
-    Persisting,
-    SwitchingFilter,
+
+    /// <summary>NINA's Twilight Sky Flats instruction is running for one filter; SFCM gates its saves.</summary>
+    Acquiring,
+
+    /// <summary>Waiting for NINA to confirm that forwarded files were written.</summary>
+    ConfirmingSaves,
+
     Completed,
     StoppedByWindow,
     StoppedByTimeout,

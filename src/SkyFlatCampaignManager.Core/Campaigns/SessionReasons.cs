@@ -45,9 +45,9 @@ public static class SessionStopReasons
     /// <summary>Morning: sun altitude rose above MaxSunAltitudeDegrees. Sky is too bright for flats; waiting will not help — this is a normal closed twilight window, not a fault.</summary>
     public const string MorningSkyTooBright = "MorningSkyTooBright";
 
-    /// <summary>No incomplete filter is currently exposure-feasible and none can become feasible by waiting (given the current mode/direction).</summary>
+    /// <summary>Every remaining filter was ended for this session (twilight passed its range, repeated rejections, unconfirmed saves or errors), or waiting is disabled.</summary>
     public const string NoFilterFeasible = "NoFilterFeasible";
 
-    /// <summary>Waited for a filter to become feasible, but MaxWaitMinutes elapsed for this wait reason first.</summary>
+    /// <summary>Waited for the sky to become usable for a filter, but MaxWaitMinutes elapsed for this wait reason first.</summary>
     public const string NoFilterFeasibleWaitTimeout = "NoFilterFeasibleWaitTimeout";
 }

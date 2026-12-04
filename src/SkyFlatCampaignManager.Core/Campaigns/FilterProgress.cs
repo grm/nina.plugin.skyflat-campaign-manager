@@ -17,29 +17,29 @@ public sealed class FilterProgress
     public string FilterName { get; set; } = string.Empty;
     public int Target { get; set; }
 
-    /// <summary>
-    /// Enough accepted flats for this filter to be usable this session, without being fully
-    /// complete. Copied from <see cref="FilterCampaignSettings.MinimumAcceptableCount"/> when the
-    /// campaign is created/synced. 0 disables the distinction (Status can only be Incomplete/Complete).
-    /// </summary>
+    /// <summary>Copied from <see cref="FilterCampaignSettings.MinimumAcceptableCount"/>. 0 disables the distinction.</summary>
     public int MinimumAcceptableCount { get; set; }
 
+    /// <summary>
+    /// Validated flats: files NINA confirmed written after passing SFCM validation. Never advanced by
+    /// search probes, rejected frames, queued-but-unwritten saves, or surplus frames.
+    /// </summary>
     public int Accepted { get; set; }
+
+    /// <summary>Frames NINA wanted to save that SFCM rejected (median, saturation, filter/gain/offset). Never saved.</summary>
     public int Rejected { get; set; }
+
+    public string? LastRejectionReason { get; set; }
     public double? LastExposureSeconds { get; set; }
     public double? LastMeasuredAdu { get; set; }
 
-    /// <summary>Last measured median as a fraction of full scale (0.0–1.0). See <see cref="Acquisition.ImageStatisticsResult.MaxAdu"/>.</summary>
+    /// <summary>Last validated median as a fraction of full scale (0.0–1.0).</summary>
     public double? LastMeasuredHistogramFraction { get; set; }
 
-    /// <summary>
-    /// Sun altitude at the time of the last <b>accepted</b> flat for this filter, persisted
-    /// atomically together with the acceptance so it survives a plugin/NINA restart. Used by
-    /// <see cref="Filters.ClosestToOptimalWindowStrategy"/>.
-    /// </summary>
+    /// <summary>Sun altitude at the last validated flat. Used by the ClosestToOptimalWindow order.</summary>
     public double? LastSunAltitudeDegrees { get; set; }
+
     public double? LastSqmMagnitudes { get; set; }
-    public double? ExposureRatioToReference { get; set; }
 
     public int Remaining => Math.Max(0, Target - Accepted);
     public bool IsComplete => Accepted >= Target && Target > 0;

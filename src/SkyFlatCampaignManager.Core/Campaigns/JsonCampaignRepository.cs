@@ -51,7 +51,7 @@ public sealed class JsonCampaignRepository : ICampaignRepository
                 return Task.FromResult<CampaignState?>(null);
             }
 
-            state = CampaignSchemaMigrator.Migrate(state);
+            state = CampaignSchemaMigrator.Migrate(state, campaignKey);
             return Task.FromResult<CampaignState?>(state);
         }
         catch (JsonException)
@@ -63,7 +63,7 @@ public sealed class JsonCampaignRepository : ICampaignRepository
                 {
                     var json = _fs.ReadAllText(bak);
                     var state = JsonSerializer.Deserialize<CampaignState>(json, JsonOptions);
-                    return Task.FromResult(state is null ? null : CampaignSchemaMigrator.Migrate(state));
+                    return Task.FromResult(state is null ? null : CampaignSchemaMigrator.Migrate(state, campaignKey));
                 }
                 catch (JsonException)
                 {
@@ -84,6 +84,7 @@ public sealed class JsonCampaignRepository : ICampaignRepository
         }
 
         state.SchemaVersion = PluginIdentity.CurrentSchemaVersion;
+        if (string.IsNullOrWhiteSpace(state.CampaignKey)) state.CampaignKey = campaignKey;
         var json = JsonSerializer.Serialize(state, JsonOptions);
         _writer.WriteAtomic(GetPath(campaignKey), json);
         return Task.CompletedTask;

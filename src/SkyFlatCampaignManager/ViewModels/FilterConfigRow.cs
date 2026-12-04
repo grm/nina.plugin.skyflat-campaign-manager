@@ -19,7 +19,7 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
     /// <summary>Acceptance tolerance, displayed and edited as a percentage OF THE TARGET (NINA-style), not of full scale.</summary>
     private double _targetTolerancePercent = PluginIdentity.DefaultTargetToleranceFraction * 100.0;
 
-    private double _minExposureSeconds = 0.001;
+    private double _minExposureSeconds = PluginIdentity.DefaultMinExposureSeconds;
     private double _maxExposureSeconds = 30;
     private int _gain = -1;
     private int _offset = -1;
@@ -28,6 +28,7 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
     private int _eveningOrder = 100;
     private int _morningOrder = 100;
     private int _priority = 100;
+    private int _readoutMode = -1;
 
     public FilterConfigRow(string filterName) => FilterName = filterName;
 
@@ -55,25 +56,14 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
     public double TargetHistogramPercent
     {
         get => _targetHistogramPercent;
-        set { if (Math.Abs(_targetHistogramPercent - value) < 0.0001) return; _targetHistogramPercent = value; Raise(); Raise(nameof(TargetAduPreview)); }
+        set { if (Math.Abs(_targetHistogramPercent - value) < 0.0001) return; _targetHistogramPercent = value; Raise(); }
     }
 
     /// <summary>Acceptance tolerance as a percentage OF THE TARGET (e.g. 10 = ±10% of target, NINA-style), not of full scale.</summary>
     public double TargetTolerancePercent
     {
         get => _targetTolerancePercent;
-        set { if (Math.Abs(_targetTolerancePercent - value) < 0.0001) return; _targetTolerancePercent = value; Raise(); Raise(nameof(TargetAduPreview)); }
-    }
-
-    /// <summary>Read-only diagnostic preview assuming a 16-bit (65535) sensor; the actual acceptance always uses the real captured image's bit depth.</summary>
-    public string TargetAduPreview
-    {
-        get
-        {
-            var targetAdu = _targetHistogramPercent / 100.0 * PluginIdentity.LegacyMigrationMaxAdu;
-            var toleranceAdu = targetAdu * _targetTolerancePercent / 100.0;
-            return $"≈{targetAdu:F0} ±{toleranceAdu:F0} ADU @16-bit";
-        }
+        set { if (Math.Abs(_targetTolerancePercent - value) < 0.0001) return; _targetTolerancePercent = value; Raise(); }
     }
 
     public double MinExposureSeconds
@@ -132,6 +122,13 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
         set { if (_priority == value) return; _priority = value; Raise(); }
     }
 
+    /// <summary>-1 leaves the camera readout mode unchanged. Otherwise the mode index passed to NINA before the flat.</summary>
+    public int ReadoutMode
+    {
+        get => _readoutMode;
+        set { if (_readoutMode == value) return; _readoutMode = value; Raise(); }
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? Changed;
 
@@ -158,7 +155,8 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
             BinningY = s.BinningY,
             EveningOrder = s.ManualEveningOrder,
             MorningOrder = s.ManualMorningOrder,
-            Priority = s.Priority
+            Priority = s.Priority,
+            ReadoutMode = s.ReadoutMode ?? -1
         };
     }
 
@@ -166,11 +164,6 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
     {
         var targetHistogramFraction = Math.Clamp(TargetHistogramPercent / 100.0, 0d, 1d);
         var targetToleranceFraction = Math.Max(0d, TargetTolerancePercent / 100.0);
-
-        // Legacy ADU fields are derived only so old builds / external tools reading this JSON
-        // still see a sensible value; acceptance always uses the fraction fields above.
-        var legacyTargetAdu = targetHistogramFraction * PluginIdentity.LegacyMigrationMaxAdu;
-        var legacyAduTolerance = legacyTargetAdu * targetToleranceFraction;
 
         return new FilterCampaignSettings
         {
@@ -180,14 +173,13 @@ public sealed class FilterConfigRow : INotifyPropertyChanged
             MinimumAcceptableCount = MinimumAcceptableCount,
             TargetHistogramFraction = targetHistogramFraction,
             TargetToleranceFraction = targetToleranceFraction,
-            TargetAdu = legacyTargetAdu,
-            AduTolerance = legacyAduTolerance,
             MinExposureSeconds = MinExposureSeconds,
             MaxExposureSeconds = MaxExposureSeconds,
             Gain = Gain,
             Offset = Offset,
             BinningX = BinningX,
             BinningY = BinningY,
+            ReadoutMode = ReadoutMode >= 0 ? ReadoutMode : null,
             ManualEveningOrder = EveningOrder,
             ManualMorningOrder = MorningOrder,
             Priority = Priority

@@ -1,9 +1,14 @@
+using System.Collections.Concurrent;
 using SkyFlatCampaignManager.Core.Utilities;
 
 namespace SkyFlatCampaignManager.Core.Campaigns;
 
 public sealed class CampaignService : ICampaignService
 {
+    // NINA confirms saved files on its own background task while the session runner reads and
+    // updates the same campaign. Every read-modify-write runs under a process-wide lock per key.
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly ICampaignRepository _repository;
     private readonly IClock _clock;
 
@@ -13,38 +18,39 @@ public sealed class CampaignService : ICampaignService
         _clock = clock;
     }
 
-    public async Task<CampaignState> GetOrCreateAsync(
+    public Task<CampaignState> GetOrCreateAsync(
         string campaignKey,
         string profileId,
         IEnumerable<FilterCampaignSettings> filters,
         CampaignOptions options,
         CancellationToken ct = default)
-    {
-        var existing = await _repository.LoadAsync(campaignKey, ct).ConfigureAwait(false);
-        var requirement = Evaluate(existing, options);
-        if (existing is not null && !requirement.IsRequired)
+        => WithLockAsync(campaignKey, async () =>
         {
-            return existing;
-        }
+            var existing = await _repository.LoadAsync(campaignKey, ct).ConfigureAwait(false);
+            var requirement = Evaluate(existing, options);
+            if (existing is not null && !requirement.IsRequired)
+            {
+                return existing;
+            }
 
-        if (existing is not null && requirement.IsIncomplete && !requirement.IsExpired && !requirement.IsInvalidated)
-        {
-            SyncFilterTargets(existing, filters);
-            await _repository.SaveAsync(campaignKey, existing, ct).ConfigureAwait(false);
-            return existing;
-        }
+            if (existing is not null && requirement.IsIncomplete && !requirement.IsExpired && !requirement.IsInvalidated)
+            {
+                SyncFilterTargets(existing, filters);
+                await _repository.SaveAsync(campaignKey, existing, ct).ConfigureAwait(false);
+                return existing;
+            }
 
-        if (existing is not null && requirement.IsExpired && !options.AutoStartExpiredCampaign)
-        {
-            existing.Status = CampaignStatus.Expired;
-            await _repository.SaveAsync(campaignKey, existing, ct).ConfigureAwait(false);
-            return existing;
-        }
+            if (existing is not null && requirement.IsExpired && !options.AutoStartExpiredCampaign)
+            {
+                existing.Status = CampaignStatus.Expired;
+                await _repository.SaveAsync(campaignKey, existing, ct).ConfigureAwait(false);
+                return existing;
+            }
 
-        var created = CreateNew(campaignKey, profileId, filters, options);
-        await _repository.SaveAsync(campaignKey, created, ct).ConfigureAwait(false);
-        return created;
-    }
+            var created = CreateNew(campaignKey, profileId, filters, options);
+            await _repository.SaveAsync(campaignKey, created, ct).ConfigureAwait(false);
+            return created;
+        }, ct);
 
     public async Task<CampaignRequirement> EvaluateRequirementAsync(string campaignKey, CampaignOptions options, CancellationToken ct = default)
     {
@@ -52,131 +58,149 @@ public sealed class CampaignService : ICampaignService
         return Evaluate(state, options);
     }
 
-    public async Task<CampaignState> AcceptFlatAsync(
-        string campaignKey,
-        string filterName,
-        double exposureSeconds,
-        double measuredAdu,
-        double? measuredHistogramFraction = null,
-        double? sunAltitudeDegrees = null,
-        CancellationToken ct = default)
-    {
-        var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
-        if (!state.Filters.TryGetValue(filterName, out var filter))
+    public Task<SavedFlatOutcome> RecordSavedFlatAsync(string campaignKey, SavedFlatRecord record, CancellationToken ct = default)
+        => WithLockAsync(campaignKey, async () =>
         {
-            filter = new FilterProgress { FilterName = filterName, Target = 0 };
-            state.Filters[filterName] = filter;
-        }
+            var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
+            if (state.SavedFlats.Any(r => string.Equals(r.Path, record.Path, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new SavedFlatOutcome { Duplicate = true, Campaign = state };
+            }
 
-        if (filter.IsComplete)
-        {
-            return state;
-        }
+            // A confirmation that arrives after the campaign was invalidated/expired is recorded in the
+            // ledger for traceability but never revives the old campaign's counters.
+            var active = state.Status is CampaignStatus.InProgress or CampaignStatus.Completed;
+            var counted = false;
+            if (active && state.Filters.TryGetValue(record.FilterName, out var filter))
+            {
+                counted = filter.IsIncomplete;
+                if (counted)
+                {
+                    filter.Accepted++;
+                }
 
-        filter.Accepted++;
-        filter.LastExposureSeconds = exposureSeconds;
-        filter.LastMeasuredAdu = measuredAdu;
-        if (measuredHistogramFraction is { } fraction)
-        {
-            filter.LastMeasuredHistogramFraction = fraction;
-        }
+                filter.LastExposureSeconds = record.ExposureSeconds;
+                filter.LastMeasuredAdu = record.MedianAdu;
+                filter.LastMeasuredHistogramFraction = record.MedianFraction;
+                if (record.SunAltitudeDegrees is { } altitude) filter.LastSunAltitudeDegrees = altitude;
+                if (record.SqmMagnitudes is { } sqm) filter.LastSqmMagnitudes = sqm;
+            }
 
-        if (sunAltitudeDegrees is { } altitude)
-        {
-            // Persisted here (not by the caller mutating the returned object afterwards) so this
-            // survives a plugin/NINA restart — the whole point of ClosestToOptimalWindow learning.
-            filter.LastSunAltitudeDegrees = altitude;
-        }
+            record.CountedTowardTarget = counted;
+            state.SavedFlats.Add(record);
+            if (active)
+            {
+                MaybeComplete(state);
+            }
 
-        MaybeComplete(state);
-        await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
-        return state;
-    }
-
-    public async Task RejectFlatAsync(string campaignKey, string filterName, string reason, CancellationToken ct = default)
-    {
-        var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
-        if (state.Filters.TryGetValue(filterName, out var filter))
-        {
-            filter.Rejected++;
             await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
-        }
+            return new SavedFlatOutcome { Counted = counted, Campaign = state };
+        }, ct);
 
-        _ = reason;
-    }
-
-    public async Task<CampaignState> MarkCompletedAsync(string campaignKey, CampaignOptions options, CancellationToken ct = default)
-    {
-        var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
-        state.Status = CampaignStatus.Completed;
-        state.CompletedAtUtc = _clock.UtcNow;
-        state.ValidUntilUtc = _clock.UtcNow.AddDays(Math.Max(1, options.ValidityDays));
-        await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
-        return state;
-    }
-
-    public async Task<CampaignState> InvalidateAsync(string campaignKey, string reason, CancellationToken ct = default)
-    {
-        var state = await _repository.LoadAsync(campaignKey, ct).ConfigureAwait(false)
-                    ?? new CampaignState { CampaignId = campaignKey, CreatedAtUtc = _clock.UtcNow };
-        state.Status = CampaignStatus.Invalidated;
-        state.InvalidatedAtUtc = _clock.UtcNow;
-        state.InvalidationReason = reason;
-        state.ValidUntilUtc = null;
-        await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
-        return state;
-    }
-
-    public async Task<CampaignState> ResetFilterAsync(string campaignKey, string filterName, CancellationToken ct = default)
-    {
-        var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
-        if (state.Filters.TryGetValue(filterName, out var filter))
+    public Task RejectFlatAsync(string campaignKey, string filterName, string reason, CancellationToken ct = default)
+        => WithLockAsync(campaignKey, async () =>
         {
-            filter.Accepted = 0;
-            filter.Rejected = 0;
-            state.Status = CampaignStatus.InProgress;
-            state.CompletedAtUtc = null;
+            var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
+            if (state.Filters.TryGetValue(filterName, out var filter))
+            {
+                filter.Rejected++;
+                filter.LastRejectionReason = reason;
+                await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
+            }
+
+            return true;
+        }, ct);
+
+    public Task<CampaignState> MarkCompletedAsync(string campaignKey, CampaignOptions options, CancellationToken ct = default)
+        => WithLockAsync(campaignKey, async () =>
+        {
+            var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
+            state.Status = CampaignStatus.Completed;
+            state.CompletedAtUtc ??= _clock.UtcNow;
+            state.ValidUntilUtc = _clock.UtcNow.AddDays(Math.Max(1, options.ValidityDays));
+            await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
+            return state;
+        }, ct);
+
+    public Task<CampaignState> InvalidateAsync(string campaignKey, string reason, CancellationToken ct = default)
+        => WithLockAsync(campaignKey, async () =>
+        {
+            var state = await _repository.LoadAsync(campaignKey, ct).ConfigureAwait(false)
+                        ?? new CampaignState { CampaignId = campaignKey, CampaignKey = campaignKey, CreatedAtUtc = _clock.UtcNow };
+            state.Status = CampaignStatus.Invalidated;
+            state.InvalidatedAtUtc = _clock.UtcNow;
+            state.InvalidationReason = reason;
             state.ValidUntilUtc = null;
             await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
-        }
+            return state;
+        }, ct);
 
-        return state;
-    }
+    public Task<CampaignState> ResetFilterAsync(string campaignKey, string filterName, CancellationToken ct = default)
+        => WithLockAsync(campaignKey, async () =>
+        {
+            var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
+            if (state.Filters.TryGetValue(filterName, out var filter))
+            {
+                filter.Accepted = 0;
+                filter.Rejected = 0;
+                filter.LastRejectionReason = null;
+                // Ledger entries of a reset filter no longer back any count.
+                state.SavedFlats.RemoveAll(r => string.Equals(r.FilterName, filterName, StringComparison.OrdinalIgnoreCase));
+                state.Status = CampaignStatus.InProgress;
+                state.CompletedAtUtc = null;
+                state.ValidUntilUtc = null;
+                await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
+            }
 
-    public async Task<CampaignState> ResetAllAsync(
+            return state;
+        }, ct);
+
+    public Task<CampaignState> ResetAllAsync(
         string campaignKey,
         IEnumerable<FilterCampaignSettings> filters,
         string profileId,
         CampaignOptions options,
         CancellationToken ct = default)
-    {
-        var created = CreateNew(campaignKey, profileId, filters, options);
-        await _repository.SaveAsync(campaignKey, created, ct).ConfigureAwait(false);
-        return created;
-    }
-
-    public async Task ExtendValidityAsync(string campaignKey, DateTime validUntilUtc, CancellationToken ct = default)
-    {
-        var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
-        state.ValidUntilUtc = DateTime.SpecifyKind(validUntilUtc, DateTimeKind.Utc);
-        if (state.Status == CampaignStatus.Expired)
+        => WithLockAsync(campaignKey, async () =>
         {
-            state.Status = CampaignStatus.Completed;
-        }
+            var created = CreateNew(campaignKey, profileId, filters, options);
+            await _repository.SaveAsync(campaignKey, created, ct).ConfigureAwait(false);
+            return created;
+        }, ct);
 
-        await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
+    public Task ExtendValidityAsync(string campaignKey, DateTime validUntilUtc, CancellationToken ct = default)
+        => WithLockAsync(campaignKey, async () =>
+        {
+            var state = await RequireAsync(campaignKey, ct).ConfigureAwait(false);
+            state.ValidUntilUtc = DateTime.SpecifyKind(validUntilUtc, DateTimeKind.Utc);
+            if (state.Status == CampaignStatus.Expired)
+            {
+                state.Status = CampaignStatus.Completed;
+            }
+
+            await _repository.SaveAsync(campaignKey, state, ct).ConfigureAwait(false);
+            return true;
+        }, ct);
+
+    private static async Task<T> WithLockAsync<T>(string campaignKey, Func<Task<T>> action, CancellationToken ct)
+    {
+        var gate = Locks.GetOrAdd(campaignKey, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private CampaignRequirement Evaluate(CampaignState? state, CampaignOptions options)
     {
         if (state is null || state.Status == CampaignStatus.None)
         {
-            return new CampaignRequirement
-            {
-                IsRequired = true,
-                NoCampaign = true,
-                Reason = "No campaign exists."
-            };
+            return new CampaignRequirement { IsRequired = true, NoCampaign = true, Reason = "No campaign exists." };
         }
 
         if (state.Status == CampaignStatus.Invalidated)
@@ -244,6 +268,7 @@ public sealed class CampaignService : ICampaignService
         var state = new CampaignState
         {
             SchemaVersion = PluginIdentity.CurrentSchemaVersion,
+            CampaignKey = campaignKey,
             CampaignId = $"{_clock.UtcNow:yyyy-MM-dd}-{campaignKey}",
             ProfileId = profileId,
             CampaignName = options.CampaignName,
@@ -290,11 +315,12 @@ public sealed class CampaignService : ICampaignService
         if (state.Filters.Count > 0 && state.Filters.Values.Where(f => f.Target > 0).All(f => f.IsComplete))
         {
             state.Status = CampaignStatus.Completed;
-            state.CompletedAtUtc = _clock.UtcNow;
+            state.CompletedAtUtc ??= _clock.UtcNow;
         }
         else
         {
             state.Status = CampaignStatus.InProgress;
+            state.CompletedAtUtc = null;
         }
     }
 

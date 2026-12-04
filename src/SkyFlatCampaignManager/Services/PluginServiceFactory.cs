@@ -37,7 +37,11 @@ public static class PluginServiceFactory
             ValidityDays = Settings.Default.ValidityDays,
             AutoStartExpiredCampaign = Settings.Default.AutoStartExpiredCampaign,
             DetailedLogging = Settings.Default.DetailedLogging,
-            SunSafetySeparationDegrees = Settings.Default.SunSafetySeparationDegrees
+            SunSafetySeparationDegrees = Settings.Default.SunSafetySeparationDegrees,
+            EveningWindow = AstronomicalWindowOptions.Create(
+                Settings.Default.EveningWindowMinSunAltitude, Settings.Default.EveningWindowMaxSunAltitude),
+            MorningWindow = AstronomicalWindowOptions.Create(
+                Settings.Default.MorningWindowMinSunAltitude, Settings.Default.MorningWindowMaxSunAltitude)
         };
     }
 

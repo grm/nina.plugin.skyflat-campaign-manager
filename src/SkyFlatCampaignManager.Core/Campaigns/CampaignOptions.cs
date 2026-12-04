@@ -25,8 +25,32 @@ public sealed class CampaignOptions
 /// <summary>Solar-altitude window for sky-flat acquisition.</summary>
 public sealed class AstronomicalWindowOptions
 {
+    /// <summary>Lowest sun altitude accepted from the options page. Below −18° is astronomical night.</summary>
+    public const double LowestAllowedAltitude = -20;
+
+    /// <summary>Highest sun altitude accepted from the options page (pointing is still guarded by the sun-separation limit).</summary>
+    public const double HighestAllowedAltitude = 10;
+
     public double MinSunAltitudeDegrees { get; set; } = -12;
     public double MaxSunAltitudeDegrees { get; set; } = -1;
+
+    public static double ClampAltitude(double degrees)
+        => double.IsFinite(degrees) ? Math.Clamp(degrees, LowestAllowedAltitude, HighestAllowedAltitude) : -12;
+
+    /// <summary>
+    /// Window from user-entered bounds: each bound clamped to [<see cref="LowestAllowedAltitude"/>,
+    /// <see cref="HighestAllowedAltitude"/>], and a reversed pair swapped so the window can still open.
+    /// </summary>
+    public static AstronomicalWindowOptions Create(double minSunAltitudeDegrees, double maxSunAltitudeDegrees)
+    {
+        var a = ClampAltitude(minSunAltitudeDegrees);
+        var b = ClampAltitude(maxSunAltitudeDegrees);
+        return new AstronomicalWindowOptions
+        {
+            MinSunAltitudeDegrees = Math.Min(a, b),
+            MaxSunAltitudeDegrees = Math.Max(a, b)
+        };
+    }
 
     public static AstronomicalWindowOptions CreateEveningDefaults() => new()
     {

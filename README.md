@@ -107,6 +107,7 @@ Plugin options page (Plugins tab):
 - State directory (default `%LOCALAPPDATA%\NINA\SFCM`)
 - Default target count / target histogram level (%) / tolerance (% of target)
 - Sun safety separation degrees
+- **Twilight window**: evening and morning Sun-altitude Min/Max (default −12° / −1°, limited to −20…+10, a reversed pair is swapped)
 
 Per-filter grid: on/off, target count, minimum acceptable count, **target histogram level (%)** and **tolerance (% of target)**, gain/offset (`-1` = camera default), binning, readout mode (`-1` leaves the camera mode unchanged; otherwise applied for that filter's flats and restored afterwards), min/max exposure, evening/morning order, priority.
 
@@ -152,9 +153,11 @@ The sun altitude is classified relative to the resolved Morning/Evening mode as 
 
 `TooLate` is a normal closed-twilight outcome, not a fault — the runner stops immediately regardless of **Allow wait for sky**, because the sun keeps moving in the same direction and the window cannot reopen this session.
 
-For **Evening** sessions there is also a configurable soft latest-start cutoff (default **Sun altitude -10°**). If SFCM first starts after that altitude, it skips the flat run before any mount movement and returns control to the NINA sequence so science imaging is not delayed for a nearly-finished twilight. Disable **Skip late evening start** to use every remaining minute up to the hard window minimum (default -12°). The soft cutoff is checked only at session start; a campaign already running may continue to the hard window limit.
+For **Evening** sessions there is also a configurable soft latest-start cutoff (default **Sun altitude -10°**). If SFCM first starts after that altitude, it skips the flat run before any mount movement and returns control to the NINA sequence so science imaging is not delayed for a nearly-finished twilight. Disable **Skip late evening start** to use every remaining minute up to the hard window minimum (default -12°, set on the options page). The soft cutoff is checked only at session start; a campaign already running may continue to the hard window limit.
 
-Morning sessions intentionally have no equivalent soft cutoff: there is no science-imaging block to protect after dawn, so SFCM uses every remaining usable minute until the hard morning limit (default Sun altitude -1°).
+Morning sessions intentionally have no equivalent soft cutoff: there is no science-imaging block to protect after dawn, so SFCM uses every remaining usable minute until the hard morning limit (default Sun altitude -1°, set on the options page).
+
+Both windows' Min/Max are configurable on the plugin options page (**Twilight window**). Changing them is also the easiest way to rehearse the wait / run / stop behaviour with NINA's simulators at any time of day.
 
 ## Advanced Sequencer examples
 

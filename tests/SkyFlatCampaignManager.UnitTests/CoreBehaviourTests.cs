@@ -374,3 +374,28 @@ public class CampaignProgressReportTests
         rows[0].Status.Should().Be("Expired — restarts");
     }
 }
+
+public class WindowOptionsTests
+{
+    [Fact]
+    public void Reversed_bounds_are_swapped_and_extremes_clamped()
+    {
+        var w = AstronomicalWindowOptions.Create(-1, -12);
+        w.MinSunAltitudeDegrees.Should().Be(-12);
+        w.MaxSunAltitudeDegrees.Should().Be(-1);
+
+        var clamped = AstronomicalWindowOptions.Create(-45, 30);
+        clamped.MinSunAltitudeDegrees.Should().Be(AstronomicalWindowOptions.LowestAllowedAltitude);
+        clamped.MaxSunAltitudeDegrees.Should().Be(AstronomicalWindowOptions.HighestAllowedAltitude);
+
+        AstronomicalWindowOptions.ClampAltitude(double.NaN).Should().Be(-12);
+    }
+
+    [Theory]
+    [InlineData(-2, AstronomicalWindowState.TooEarly)]
+    [InlineData(-5, AstronomicalWindowState.Open)]
+    [InlineData(-9, AstronomicalWindowState.TooLate)]
+    public void Custom_evening_window_is_honoured(double sun, AstronomicalWindowState expected)
+        => new AstronomicalWindowService().Evaluate(CampaignMode.Evening, sun, AstronomicalWindowOptions.Create(-8, -3))
+            .Should().Be(expected);
+}

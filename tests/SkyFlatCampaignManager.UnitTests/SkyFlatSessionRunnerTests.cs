@@ -346,6 +346,24 @@ public class SkyFlatSessionRunnerTests
     }
 
     [Fact]
+    public async Task Custom_window_bounds_from_the_options_are_used()
+    {
+        var h = new Harness { Sun = _ => -9 };
+        var request = h.Request(CampaignMode.Evening, FilterOrderStrategyKind.Manual, new[] { Filter("L", 1, 1, 1) });
+        var custom = new SkyFlatSessionRequest
+        {
+            CampaignKey = request.CampaignKey, ProfileId = request.ProfileId, Mode = request.Mode, Strategy = request.Strategy,
+            Filters = request.Filters, EventSink = request.EventSink, SkipLateEveningStart = false,
+            Options = new CampaignOptions { EveningWindow = AstronomicalWindowOptions.Create(-8, -3) }
+        };
+
+        var result = await h.Runner().RunAsync(custom, null, CancellationToken.None);
+
+        result.StopReason.Should().Be(SessionStopReasons.EveningSkyTooDark, "-9° is below the configured -8° minimum");
+        h.Executor.Batches.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Window_closing_mid_batch_stops_nina_and_keeps_saved_flats()
     {
         var h = new Harness();

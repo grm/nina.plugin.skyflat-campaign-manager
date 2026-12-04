@@ -60,5 +60,25 @@ namespace NINA.Plugin.SkyFlatCampaignManager.Properties {
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("30")]
         public double SunSafetySeparationDegrees { get => ((double)(this["SunSafetySeparationDegrees"])); set => this["SunSafetySeparationDegrees"] = value; }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("-12")]
+        public double EveningWindowMinSunAltitude { get => ((double)(this["EveningWindowMinSunAltitude"])); set => this["EveningWindowMinSunAltitude"] = value; }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("-1")]
+        public double EveningWindowMaxSunAltitude { get => ((double)(this["EveningWindowMaxSunAltitude"])); set => this["EveningWindowMaxSunAltitude"] = value; }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("-12")]
+        public double MorningWindowMinSunAltitude { get => ((double)(this["MorningWindowMinSunAltitude"])); set => this["MorningWindowMinSunAltitude"] = value; }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("-1")]
+        public double MorningWindowMaxSunAltitude { get => ((double)(this["MorningWindowMaxSunAltitude"])); set => this["MorningWindowMaxSunAltitude"] = value; }
     }
 }

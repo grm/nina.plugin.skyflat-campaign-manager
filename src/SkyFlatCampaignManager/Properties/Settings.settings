@@ -38,5 +38,18 @@
     <Setting Name="SunSafetySeparationDegrees" Type="System.Double" Scope="User">
       <Value Profile="(Default)">30</Value>
     </Setting>
+    <!-- Sun-altitude window (degrees) in which sky flats may run. -->
+    <Setting Name="EveningWindowMinSunAltitude" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">-12</Value>
+    </Setting>
+    <Setting Name="EveningWindowMaxSunAltitude" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">-1</Value>
+    </Setting>
+    <Setting Name="MorningWindowMinSunAltitude" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">-12</Value>
+    </Setting>
+    <Setting Name="MorningWindowMaxSunAltitude" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">-1</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

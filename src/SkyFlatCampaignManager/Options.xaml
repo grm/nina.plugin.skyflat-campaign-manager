@@ -66,6 +66,34 @@
                 <TextBlock Text="Sun safety separation (degrees)" Margin="0,12,0,2"/>
                 <TextBox Text="{Binding SunSafetySeparationDegrees, UpdateSourceTrigger=PropertyChanged}"/>
 
+                <TextBlock FontSize="16" FontWeight="SemiBold" Margin="0,20,0,6" Text="Twilight window (Sun altitude, degrees)"/>
+                <TextBlock Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Text="Flats run only while the Sun is between Min and Max. Evening: SFCM waits while the Sun is above Max and stops for the session once it is below Min. Morning: waits below Min, stops above Max. Values are limited to -20…+10; a reversed pair is swapped. The 'Latest evening start' of the sequencer item is kept inside the evening window."/>
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="45"/>
+                        <ColumnDefinition Width="80"/>
+                        <ColumnDefinition Width="45"/>
+                        <ColumnDefinition Width="80"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Evening" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Min" VerticalAlignment="Center"/>
+                    <TextBox Grid.Row="0" Grid.Column="2" Margin="0,2" Text="{Binding EveningWindowMinSunAltitude, UpdateSourceTrigger=LostFocus}"/>
+                    <TextBlock Grid.Row="0" Grid.Column="3" Text="Max" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    <TextBox Grid.Row="0" Grid.Column="4" Margin="0,2" Text="{Binding EveningWindowMaxSunAltitude, UpdateSourceTrigger=LostFocus}"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Morning" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="Min" VerticalAlignment="Center"/>
+                    <TextBox Grid.Row="1" Grid.Column="2" Margin="0,2" Text="{Binding MorningWindowMinSunAltitude, UpdateSourceTrigger=LostFocus}"/>
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="Max" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    <TextBox Grid.Row="1" Grid.Column="4" Margin="0,2" Text="{Binding MorningWindowMaxSunAltitude, UpdateSourceTrigger=LostFocus}"/>
+                </Grid>
+                <TextBlock Opacity="0.7" TextWrapping="Wrap" Text="{Binding WindowSummary, Mode=OneWay}"/>
+
                 <TextBlock FontSize="16" FontWeight="SemiBold" Margin="0,20,0,6" Text="Per-filter campaign settings"/>
                 <TextBlock Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8"
                            Text="Gain/Offset = -1 keeps the camera default. Readout = -1 leaves the camera readout mode unchanged; any other value is the readout-mode index applied for that filter's flats, then restored. Eve#/Morn# are the evening/morning order of the Manual strategy; Prio is the User priority order. Target % and tolerance are passed to NINA Sky Flats (mean) and re-checked by SFCM on the ROI median. New filters are seeded from Flat Wizard settings. Changes save automatically."/>

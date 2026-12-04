@@ -9,6 +9,7 @@
 - **Filter order is chosen explicitly** on the container and the legacy instruction, with a description. **Manual** (new default) and **User priority** are strict: SFCM waits for the next filter in order instead of jumping ahead. Adaptive and the other strategies are kept and documented; existing sequences keep their saved strategy.
 - The window is also checked while NINA runs; when it closes, the native instruction is cancelled and the session stops cleanly.
 - Per-filter progress (validated / target / minimum / remaining / rejected) in the container and on the options page.
+- **Twilight window bounds are configurable** on the options page (evening/morning Sun-altitude Min/Max, default −12° / −1°; limited to −20…+10°, reversed values swapped). They were fixed in code before.
 - Per-filter readout mode (`-1` = unchanged) is applied before the batch and restored afterwards.
 - **Dither flats** is now honoured (passed to NINA Sky Flats).
 - **Use SQM** now records the SkyQuality reading with each saved flat; it never affects acquisition (previously the reading was taken and discarded).

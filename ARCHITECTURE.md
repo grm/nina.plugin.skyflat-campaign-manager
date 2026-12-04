@@ -95,7 +95,7 @@ Learned strategies put filters without history last, in manual order. **Strict**
 
 ## Direction-aware astronomical window
 
-`IAstronomicalWindowService.Evaluate(mode, sunAltitude, window)` → `TooEarly` / `Open` / `TooLate` relative to the resolved Morning/Evening mode. Waiting is only meaningful for `TooEarly`; `TooLate` is a normal end of twilight and stops immediately (`EveningSkyTooDark` / `MorningSkyTooBright`). The same check runs every 5 s *during* a native batch and cancels it when the window closes. `MaxWaitMinutes` is per continuous wait reason (`WaitTracker`).
+`IAstronomicalWindowService.Evaluate(mode, sunAltitude, window)` → `TooEarly` / `Open` / `TooLate` relative to the resolved Morning/Evening mode. Waiting is only meaningful for `TooEarly`; `TooLate` is a normal end of twilight and stops immediately (`EveningSkyTooDark` / `MorningSkyTooBright`). The same check runs every 5 s *during* a native batch and cancels it when the window closes. `MaxWaitMinutes` is per continuous wait reason (`WaitTracker`). Window bounds come from the options page (`EveningWindow*` / `MorningWindow*` settings → `AstronomicalWindowOptions.Create`, clamped to −20…+10° and swapped if reversed); the Latest-evening-start cutoff is clamped inside the evening window.
 
 ## Histogram model
 

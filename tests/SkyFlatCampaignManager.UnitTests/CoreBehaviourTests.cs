@@ -399,3 +399,46 @@ public class WindowOptionsTests
         => new AstronomicalWindowService().Evaluate(CampaignMode.Evening, sun, AstronomicalWindowOptions.Create(-8, -3))
             .Should().Be(expected);
 }
+
+public class SkyPreCheckTests
+{
+    private static readonly FilterCampaignSettings F = new()
+    {
+        FilterName = "L", TargetHistogramFraction = 0.5, TargetToleranceFraction = 0.1,
+        MinExposureSeconds = 0.5, MaxExposureSeconds = 30
+    };
+
+    [Fact]
+    public void Brighter_than_tolerance_at_minimum_is_too_bright()
+        => SkyPreCheck.Evaluate(F, 0.5, 0.6, 0).Outcome.Should().Be(PreCheckOutcome.TooBright);
+
+    [Fact]
+    public void Within_tolerance_is_feasible()
+        => SkyPreCheck.Evaluate(F, 0.5, 0.5, 0).Outcome.Should().Be(PreCheckOutcome.Feasible);
+
+    [Fact]
+    public void Dim_frame_whose_underestimate_exceeds_max_is_too_dim()
+        => SkyPreCheck.Evaluate(F, 0.5, 0.005, 0).Outcome.Should().Be(PreCheckOutcome.TooDim); // needs ≥ 50 s > 30 s
+
+    [Fact]
+    public void Dim_frame_within_reach_asks_for_a_confirming_probe_then_leaves_it_to_nina()
+    {
+        var first = SkyPreCheck.Evaluate(F, 0.5, 0.1, 0);
+        first.Outcome.Should().Be(PreCheckOutcome.NeedProbe);
+        first.NextExposureSeconds.Should().BeApproximately(2.5, 1e-9);
+        SkyPreCheck.Evaluate(F, 2.5, 0.3, 1).Outcome.Should().Be(PreCheckOutcome.Feasible);
+    }
+
+    [Fact]
+    public void Dim_at_maximum_is_too_dim_and_black_frames_check_the_maximum()
+    {
+        SkyPreCheck.Evaluate(F, 30, 0.2, 1).Outcome.Should().Be(PreCheckOutcome.TooDim);
+        var black = SkyPreCheck.Evaluate(F, 0.5, 0, 0);
+        black.Outcome.Should().Be(PreCheckOutcome.NeedProbe);
+        black.NextExposureSeconds.Should().Be(30);
+    }
+
+    [Fact]
+    public void Bright_second_probe_after_a_dim_first_is_feasible()
+        => SkyPreCheck.Evaluate(F, 5, 0.95, 1).Outcome.Should().Be(PreCheckOutcome.Feasible);
+}

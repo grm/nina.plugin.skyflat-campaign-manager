@@ -27,6 +27,12 @@ public interface ISkyFlatBatchExecutor
     /// failures are returned in the result rather than thrown; any other exception is thrown.
     /// </summary>
     Task<FlatBatchResult> RunBatchAsync(FlatBatchRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One exposure with the filter's settings that is measured and discarded — never offered to any
+    /// save mediator. Used by <see cref="Acquisition.SkyPreCheck"/> before a native batch.
+    /// </summary>
+    Task<ImageStatisticsResult> ProbeAsync(FilterCampaignSettings filter, double exposureSeconds, CancellationToken cancellationToken);
 }
 
 public sealed class FlatBatchRequest

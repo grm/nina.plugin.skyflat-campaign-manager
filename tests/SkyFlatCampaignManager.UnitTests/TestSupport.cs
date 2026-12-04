@@ -109,6 +109,17 @@ internal sealed class FakeSkyFlatExecutor : ISkyFlatBatchExecutor
     public List<(object Key, string Path)> UnconfirmedWrites { get; } = new();
     public int ActiveSubscriptions { get; private set; }
 
+    /// <summary>Pre-check probe level by (filter, exposure). Default: a well-exposed frame, so batches run.</summary>
+    public Func<string, double, double> ProbeLevel { get; set; } = (_, _) => 0.5;
+    public List<(string Filter, double Exposure)> Probes { get; } = new();
+
+    public Task<ImageStatisticsResult> ProbeAsync(FilterCampaignSettings filter, double exposureSeconds, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Probes.Add((filter.FilterName, exposureSeconds));
+        return Task.FromResult(Stats(ProbeLevel(filter.FilterName, exposureSeconds)));
+    }
+
     public FakeSkyFlatExecutor Script(string filter, params FakeBatch[] batches)
     {
         if (!_scripts.TryGetValue(filter, out var queue)) _scripts[filter] = queue = new Queue<FakeBatch>();

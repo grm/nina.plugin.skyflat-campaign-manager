@@ -302,6 +302,60 @@ public class SkyFlatSessionRunnerTests
         (await h2.State()).SavedFlats.Single().SqmMagnitudes.Should().Be(18.7);
     }
 
+    // ---------------------------------------------------------------- pre-check
+
+    [Fact]
+    public async Task Pre_check_skips_nina_search_when_evening_sky_is_too_bright_and_retries_cheaply()
+    {
+        var h = new Harness();
+        var bright = true;
+        h.Executor.ProbeLevel = (_, _) => bright ? 0.97 : 0.5;
+        var filters = new[] { Filter("L", 1, 1, 1) };
+        var probesBeforeRetry = 0;
+        h.Sink.OnEvent = e =>
+        {
+            if (e.Kind == SkyFlatSessionEventKind.BeforeWait) { probesBeforeRetry = h.Executor.Probes.Count; bright = false; }
+            return Task.CompletedTask;
+        };
+
+        var result = await h.Runner().RunAsync(h.Request(CampaignMode.Evening, FilterOrderStrategyKind.Manual, filters), null, CancellationToken.None);
+
+        result.FinalState.Should().Be(SessionState.Completed);
+        probesBeforeRetry.Should().Be(1, "one probe at the minimum exposure proves the sky is too bright");
+        h.Executor.Probes[0].Exposure.Should().Be(0.5);
+        h.Executor.Batches.Should().ContainSingle("NINA's exposure search only runs once the sky is usable");
+    }
+
+    [Fact]
+    public async Task Pre_check_ends_a_filter_that_is_already_too_dark_in_the_evening_without_nina_search()
+    {
+        var h = new Harness();
+        // Bias-dominated frames: 2% at 0.5 s, 4% at the extrapolated 12.5 s → needs ~156 s > 30 s max.
+        h.Executor.ProbeLevel = (filter, exposure) => filter == "L" ? (exposure < 1 ? 0.02 : 0.04) : 0.5;
+        var filters = new[] { Filter("L", 1, 1, 1), Filter("Ha", 1, 2, 2) };
+
+        var result = await h.Runner().RunAsync(h.Request(CampaignMode.Evening, FilterOrderStrategyKind.Manual, filters), null, CancellationToken.None);
+
+        var lProbes = h.Executor.Probes.Where(p => p.Filter == "L").Select(p => p.Exposure).ToList();
+        lProbes.Should().HaveCount(2);
+        lProbes[0].Should().Be(0.5);
+        lProbes[1].Should().BeApproximately(12.5, 1e-6);
+        h.Executor.Batches.Select(b => b.Filter).Should().Equal("Ha");
+        result.StopReason.Should().Be(SessionStopReasons.NoFilterFeasible);
+        (await h.State()).Filters["L"].Accepted.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Pre_check_probes_are_never_saved_or_counted()
+    {
+        var h = new Harness();
+        await h.Runner().RunAsync(h.Request(CampaignMode.Evening, FilterOrderStrategyKind.Manual, new[] { Filter("L", 2, 1, 1) }), null, CancellationToken.None);
+
+        h.Executor.Probes.Should().NotBeEmpty();
+        h.Executor.WrittenFiles.Should().HaveCount(2);
+        (await h.State()).Filters["L"].Accepted.Should().Be(2);
+    }
+
     // ---------------------------------------------------------------- twilight window
 
     [Fact]

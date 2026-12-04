@@ -8,6 +8,9 @@ public enum SessionState
     CheckingEquipment,
     WaitingForAstronomicalWindow,
     WaitingForFilter,
+
+    /// <summary>Unsaved probe exposures before NINA's exposure search (<see cref="Acquisition.SkyPreCheck"/>).</summary>
+    CheckingSky,
     SelectingFilter,
 
     /// <summary>NINA's Twilight Sky Flats instruction is running for one filter; SFCM gates its saves.</summary>

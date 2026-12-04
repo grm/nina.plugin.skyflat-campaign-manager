@@ -39,6 +39,7 @@ IImageSaveMediator.ImageSaved (file written) → CampaignService.RecordSavedFlat
 | Sun window, late-evening skip, waits, filter order, stop/resume, events | SFCM `SkyFlatSessionRunner` |
 | Readout mode per filter (set before the batch, restored after) | SFCM adapter → `ICameraMediator.SetReadoutModeForNormalImages` |
 | Mount pointing + sun separation guard | SFCM `NinaMountPositioningService` |
+| Optional pre-check (≤ 2 unsaved probes, never saved) to skip a pointless NINA exposure search | SFCM `SkyPreCheck` + `NinaSkyFlatBatchExecutor.ProbeAsync` (`IImagingMediator.CaptureImage`) |
 
 ## Native Twilight Sky Flats (NINA 3.2) — what it guarantees and what it does not
 
@@ -74,7 +75,7 @@ The frame stays *pending* until NINA's real `ImageSaved` arrives for the same `I
 2. Preflight on the start altitude: `TooLate` → `SessionIncomplete` + return (no mount, no `CampaignRequired`); evening with **Skip late evening start** and sun below the soft cutoff → `EveningStartTooLate`.
 3. `CampaignRequired`, `GetOrCreate` (resume or new), camera/filter wheel connected, mount pointing.
 4. Loop: max duration → stop; complete → `CampaignCompleted`; window `TooLate` → stop; `TooEarly` → wait (`BeforeWait` once per episode) or stop if waiting is disabled.
-5. Order runnable filters (`FilterOrdering`), pick the next ready one (strict strategies: only the head), `BeforeFilter`, run one native batch for the filter's remaining count while a monitor cancels it if the window closes or max duration is reached.
+5. Order runnable filters (`FilterOrdering`), pick the next ready one (strict strategies: only the head), `BeforeFilter`; with `PreCheckSky`, take ≤ 2 unsaved probes (`ISkyFlatBatchExecutor.ProbeAsync`, first at the filter minimum) and let `SkyPreCheck` skip NINA's search when the sky is certainly too bright/too dark (bias makes the linear extrapolation conservative); otherwise run one native batch for the filter's remaining count while a monitor cancels it if the window closes or max duration is reached.
 6. Wait up to 60 s for NINA save confirmations, reload the campaign, `AfterFilter` when the filter reached its target.
 7. Batch outcome: complete → next; NINA stopped early → `TwilightSkyRules`: can improve by waiting (evening too bright / morning too dark) → retry after `MinProbeWait…MaxProbeWait` (≥ 10 s, scaled by distance); otherwise the filter is done for this session. Repeated SFCM rejections (`MaxRejectedAttemptsPerFilter` in a row), no confirmed save, or an error (`OnFilterError=ContinueNextFilter`) also end the filter for the session.
 

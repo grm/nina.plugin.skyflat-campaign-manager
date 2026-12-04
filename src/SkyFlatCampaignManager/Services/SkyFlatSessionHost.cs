@@ -36,6 +36,7 @@ public interface ISkyFlatRunSettings
     double SunOffsetDegrees { get; }
     bool RestorePointingAtEnd { get; }
     bool DitherBetweenFrames { get; }
+    bool PreCheckSky { get; }
     WhenNoFilterFeasibleAction WhenNoFilterFeasible { get; }
     OnFilterErrorAction OnFilterError { get; }
 }
@@ -96,6 +97,7 @@ public static class SkyFlatSessionHost
             WhenNoFilterFeasible = settings.WhenNoFilterFeasible,
             OnFilterError = settings.OnFilterError,
             DitherBetweenFrames = settings.DitherBetweenFrames,
+            PreCheckSky = settings.PreCheckSky,
             Options = options,
             Filters = PluginServiceFactory.CreateFilterSettings(nina.Profile),
             EventSink = eventSink,

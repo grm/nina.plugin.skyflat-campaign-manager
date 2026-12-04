@@ -72,6 +72,7 @@ public class RunSkyFlatCampaignInstruction : SequenceItem, ISkyFlatRunSettings
         SunOffsetDegrees = 40;
         RestorePointingAtEnd = false;
         DitherBetweenFrames = false;
+        PreCheckSky = true;
         WhenNoFilterFeasible = WhenNoFilterFeasibleAction.Wait;
         OnFilterError = OnFilterErrorAction.ContinueNextFilter;
     }
@@ -98,6 +99,7 @@ public class RunSkyFlatCampaignInstruction : SequenceItem, ISkyFlatRunSettings
         SunOffsetDegrees = copyMe.SunOffsetDegrees;
         RestorePointingAtEnd = copyMe.RestorePointingAtEnd;
         DitherBetweenFrames = copyMe.DitherBetweenFrames;
+        PreCheckSky = copyMe.PreCheckSky;
         WhenNoFilterFeasible = copyMe.WhenNoFilterFeasible;
         OnFilterError = copyMe.OnFilterError;
     }
@@ -137,6 +139,9 @@ public class RunSkyFlatCampaignInstruction : SequenceItem, ISkyFlatRunSettings
     [JsonProperty] public double SunOffsetDegrees { get; set; }
     [JsonProperty] public bool RestorePointingAtEnd { get; set; }
     [JsonProperty] public bool DitherBetweenFrames { get; set; }
+
+    /// <summary>Unsaved probe exposures before each NINA batch to skip pointless exposure searches.</summary>
+    [JsonProperty] public bool PreCheckSky { get; set; }
     [JsonProperty] public WhenNoFilterFeasibleAction WhenNoFilterFeasible { get; set; }
     [JsonProperty] public OnFilterErrorAction OnFilterError { get; set; }
 

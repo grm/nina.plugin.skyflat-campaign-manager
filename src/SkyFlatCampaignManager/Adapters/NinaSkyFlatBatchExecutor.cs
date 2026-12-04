@@ -3,6 +3,7 @@ using NINA.Core.Model;
 using NINA.Core.Model.Equipment;
 using NINA.Core.Utility;
 using NINA.Equipment.Interfaces.Mediator;
+using NINA.Equipment.Model;
 using NINA.Image.ImageData;
 using NINA.Image.Interfaces;
 using NINA.Profile.Interfaces;
@@ -11,6 +12,8 @@ using NINA.Sequencer.SequenceItem.FlatDevice;
 using NINA.WPF.Base.Interfaces.Mediator;
 using NINA.WPF.Base.Interfaces.ViewModel;
 using SkyFlatCampaignManager.Core;
+using SkyFlatCampaignManager.Core.Acquisition;
+using SkyFlatCampaignManager.Core.Campaigns;
 using SkyFlatCampaignManager.Core.Equipment;
 using SkyFlatCampaignManager.Core.Errors;
 
@@ -91,9 +94,7 @@ public sealed class NinaSkyFlatBatchExecutor : ISkyFlatBatchExecutor
     public async Task<FlatBatchResult> RunBatchAsync(FlatBatchRequest request, CancellationToken cancellationToken)
     {
         var settings = request.Filter;
-        var filterInfo = _profileService.ActiveProfile.FilterWheelSettings.FilterWheelFilters
-            .FirstOrDefault(f => string.Equals(f.Name, settings.FilterName, StringComparison.OrdinalIgnoreCase))
-            ?? throw new PluginError($"Filter '{settings.FilterName}' not found in the active profile.", ErrorCategory.Filter);
+        var filterInfo = FindFilter(settings.FilterName);
 
         double? lastFullScale = null;
         var gated = new GatedImageSaveMediator(_imageSaveMediator, async imageData =>
@@ -148,13 +149,7 @@ public sealed class NinaSkyFlatBatchExecutor : ISkyFlatBatchExecutor
             throw new PluginError($"NINA Sky Flats validation failed for {settings.FilterName}: {string.Join("; ", skyFlat.Issues ?? Enumerable.Empty<string>())}", ErrorCategory.Filter);
         }
 
-        short? previousReadout = null;
-        if (settings.ReadoutMode is int readoutMode && readoutMode >= 0)
-        {
-            previousReadout = _cameraMediator.GetInfo().ReadoutModeForNormalImages;
-            _cameraMediator.SetReadoutModeForNormalImages((short)readoutMode);
-        }
-
+        using var readout = ApplyReadoutMode(settings);
         _log?.Invoke($"NINA Sky Flats {settings.FilterName}: {request.Count} frame(s), target {settings.TargetHistogramFraction:P0} ±{settings.TargetToleranceFraction:P0}, {settings.MinExposureSeconds}–{settings.MaxExposureSeconds}s");
         try
         {
@@ -166,14 +161,53 @@ public sealed class NinaSkyFlatBatchExecutor : ISkyFlatBatchExecutor
             _log?.Invoke($"NINA Sky Flats stopped for {settings.FilterName}: {ex.Message}");
             return Result(skyFlat, lastFullScale, nativeFailure: true, message: ex.Message);
         }
-        finally
+    }
+
+    /// <summary>
+    /// SFCM pre-check exposure: captured with the filter's settings through NINA's imaging mediator,
+    /// measured like the save gate, and discarded. It is never handed to any save mediator, so it can
+    /// neither be written nor counted.
+    /// </summary>
+    public async Task<ImageStatisticsResult> ProbeAsync(FilterCampaignSettings settings, double exposureSeconds, CancellationToken cancellationToken)
+    {
+        var progress = _progress ?? new Progress<ApplicationStatus>();
+        using var readout = ApplyReadoutMode(settings);
+        var sequence = new CaptureSequence
         {
-            if (previousReadout is short previous)
-            {
-                try { _cameraMediator.SetReadoutModeForNormalImages(previous); }
-                catch (Exception restoreEx) { _log?.Invoke($"Could not restore readout mode: {restoreEx.Message}"); }
-            }
+            ExposureTime = exposureSeconds,
+            Binning = new BinningMode((short)Math.Max(1, settings.BinningX), (short)Math.Max(1, settings.BinningY)),
+            Gain = settings.Gain,
+            Offset = settings.Offset,
+            ImageType = CaptureSequence.ImageTypes.FLAT,
+            FilterType = FindFilter(settings.FilterName),
+            TotalExposureCount = 1
+        };
+
+        var exposureData = await _imagingMediator.CaptureImage(sequence, cancellationToken, progress).ConfigureAwait(false);
+        var imageData = await exposureData.ToImageData(progress, cancellationToken).ConfigureAwait(false);
+        return await Task.Run(() => NinaFlatImageStatistics.Compute(imageData, _roiFraction), cancellationToken).ConfigureAwait(false);
+    }
+
+    private FilterInfo FindFilter(string filterName)
+        => _profileService.ActiveProfile.FilterWheelSettings.FilterWheelFilters
+               .FirstOrDefault(f => string.Equals(f.Name, filterName, StringComparison.OrdinalIgnoreCase))
+           ?? throw new PluginError($"Filter '{filterName}' not found in the active profile.", ErrorCategory.Filter);
+
+    /// <summary>Applies the per-filter readout mode (if any) and restores the previous one on dispose.</summary>
+    private IDisposable ApplyReadoutMode(FilterCampaignSettings settings)
+    {
+        if (settings.ReadoutMode is not int readoutMode || readoutMode < 0)
+        {
+            return new Subscription(() => { });
         }
+
+        var previous = _cameraMediator.GetInfo().ReadoutModeForNormalImages;
+        _cameraMediator.SetReadoutModeForNormalImages((short)readoutMode);
+        return new Subscription(() =>
+        {
+            try { _cameraMediator.SetReadoutModeForNormalImages(previous); }
+            catch (Exception ex) { _log?.Invoke($"Could not restore readout mode: {ex.Message}"); }
+        });
     }
 
     private FlatBatchResult Result(SkyFlat skyFlat, double? lastFullScale, bool nativeFailure, string? message)

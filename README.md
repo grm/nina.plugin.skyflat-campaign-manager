@@ -223,6 +223,16 @@ For each filter SFCM builds NINA's **Twilight Sky Flats** instruction with the f
 3. When NINA reports the file **written**, SFCM records it in the campaign ledger and increments the filter's validated count, in one atomic save. A failed or still-queued save is not counted; the same file is never counted twice.
 4. The twilight window is checked every 5 s while NINA runs; when it closes, NINA's instruction is cancelled and the session stops cleanly.
 
+### Pre-check (optional, on by default)
+
+NINA's exposure search can take up to ~20 frames, close to the filter's maximum exposure when the sky is already too dark. With **Pre-check sky** (container → Advanced), SFCM first takes 1–2 unsaved probe exposures with the filter's settings, the first at the filter's **minimum** exposure:
+
+- brighter than the tolerance at the minimum → certainly too bright: NINA's search is skipped (evening: retry later; morning: filter done for the session);
+- too dark, and even the extrapolated exposure exceeds the maximum → certainly too dark: skipped (evening: filter done; morning: retry later);
+- otherwise → NINA's Twilight Sky Flats runs normally.
+
+The extrapolation ignores the sensor bias, which can only **underestimate** the exposure needed for a dark frame (and overestimate it for a bright one), so a filter is never skipped by mistake; doubtful cases are left to NINA. Probes are never saved nor counted. This is the only acquisition SFCM performs itself.
+
 ### Limits imposed by NINA 3.2's API
 
 - NINA cannot be told to reject a frame from its own save events, so SFCM provides the save mediator itself (public constructor parameter of `SkyFlat`).

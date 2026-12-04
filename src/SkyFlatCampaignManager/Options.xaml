@@ -9,7 +9,7 @@
       Put labels in a TextBlock beside the CheckBox (standard NINA plugin Options pattern).
     -->
     <DataTemplate x:Key="Sky Flat Campaign Manager_Options">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="8" Orientation="Vertical" MinWidth="720">
                 <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding DisplayName}" Margin="0,0,0,4"/>
                 <TextBlock Text="{Binding PluginVersion, StringFormat=Version {0}}" Margin="0,0,0,12" Opacity="0.7"/>

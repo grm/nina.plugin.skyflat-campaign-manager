@@ -30,6 +30,13 @@ public sealed class SkyFlatSessionRequest
     public WhenNoFilterFeasibleAction WhenNoFilterFeasible { get; init; } = WhenNoFilterFeasibleAction.Wait;
     public OnFilterErrorAction OnFilterError { get; init; } = OnFilterErrorAction.ContinueNextFilter;
     public bool DitherBetweenFrames { get; init; }
+
+    /// <summary>
+    /// Take up to two unsaved probe exposures before each NINA batch and skip NINA's exposure search
+    /// when they prove the sky cannot serve the filter right now (<see cref="SkyPreCheck"/>).
+    /// </summary>
+    public bool PreCheckSky { get; init; } = true;
+
     public MountPointingRequest Pointing { get; init; } = new();
     public CampaignOptions Options { get; init; } = new();
     public IReadOnlyList<FilterCampaignSettings> Filters { get; init; } = Array.Empty<FilterCampaignSettings>();
@@ -200,6 +207,53 @@ public sealed class SkyFlatSessionRunner
         };
 
         bool DurationExceeded() => (_clock.UtcNow - started).TotalMinutes >= request.MaxDurationMinutes;
+
+        // Evening too bright / morning too dark → retry later; the opposite → done for this session.
+        void HandleNotReady(FilterCampaignSettings filter, CampaignMode currentMode, SkyBrightnessVerdict verdict, FlatBatchResult? measured, string source)
+        {
+            var description = TwilightSkyRules.Describe(currentMode, verdict);
+            if (TwilightSkyRules.CanImproveByWaiting(currentMode, verdict))
+            {
+                var wait = RetryDelay(request, filter, verdict, measured);
+                retryAt[filter.FilterName] = _clock.UtcNow + wait;
+                _log?.Invoke($"{filter.FilterName} ({source}): {description}. Retry in {wait.TotalSeconds:F0}s.");
+            }
+            else
+            {
+                endedFilters[filter.FilterName] = description;
+                _log?.Invoke($"{filter.FilterName} ({source}): {description}.");
+            }
+        }
+
+        // Up to SkyPreCheck.MaxProbes unsaved probes; returns a verdict only when it is certain.
+        async Task<(SkyBrightnessVerdict Verdict, double Level)?> PreCheckAsync(FilterCampaignSettings filter, CancellationToken token)
+        {
+            var exposure = SkyPreCheck.FirstExposure(filter);
+            for (var i = 0; i < SkyPreCheck.MaxProbes; i++)
+            {
+                var stats = await _executor.ProbeAsync(filter, exposure, token).ConfigureAwait(false);
+                if (stats.IsCorrupted || stats.MaxAdu <= 0)
+                {
+                    _log?.Invoke($"{filter.FilterName}: pre-check probe unusable ({stats.CorruptionReason}); left to NINA.");
+                    return null;
+                }
+
+                var level = stats.MedianFraction;
+                var step = SkyPreCheck.Evaluate(filter, exposure, level, i);
+                _log?.Invoke($"{filter.FilterName}: pre-check {exposure:0.###}s → {level:P1}: {step.Reason}.");
+                switch (step.Outcome)
+                {
+                    case PreCheckOutcome.TooBright: return (SkyBrightnessVerdict.TooBright, level);
+                    case PreCheckOutcome.TooDim: return (SkyBrightnessVerdict.TooDim, level);
+                    case PreCheckOutcome.NeedProbe when step.NextExposureSeconds is { } nextExposure:
+                        exposure = nextExposure;
+                        continue;
+                    default: return null;
+                }
+            }
+
+            return null;
+        }
 
         try
         {
@@ -436,6 +490,17 @@ public sealed class SkyFlatSessionRunner
                         sunAltitude: sunAlt).ConfigureAwait(false);
                 }
 
+                if (request.PreCheckSky)
+                {
+                    Report(SessionState.CheckingSky, $"Checking the sky for {next.FilterName} before NINA's exposure search");
+                    var pre = await PreCheckAsync(next, cancellationToken).ConfigureAwait(false);
+                    if (pre is { } preVerdict)
+                    {
+                        HandleNotReady(next, mode, preVerdict.Verdict, new FlatBatchResult { LastMeanFraction = preVerdict.Level }, "pre-check");
+                        continue;
+                    }
+                }
+
                 // ---- One native Twilight Sky Flats batch for this filter ----
                 var remaining = campaign.Filters[next.FilterName].Remaining;
                 using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -534,19 +599,7 @@ public sealed class SkyFlatSessionRunner
 
                 // NINA stopped early: its exposure search failed, or (NINA 3.2.0.9001) its loop ended
                 // because the predicted exposure left [min, max].
-                var verdict = Classify(mode, next, result);
-                var description = TwilightSkyRules.Describe(mode, verdict);
-                if (TwilightSkyRules.CanImproveByWaiting(mode, verdict))
-                {
-                    var wait = RetryDelay(request, next, verdict, result);
-                    retryAt[next.FilterName] = _clock.UtcNow + wait;
-                    _log?.Invoke($"{next.FilterName}: {description}. Retry in {wait.TotalSeconds:F0}s.");
-                }
-                else
-                {
-                    endedFilters[next.FilterName] = description;
-                    _log?.Invoke($"{next.FilterName}: {description}.");
-                }
+                HandleNotReady(next, mode, Classify(mode, next, result), result, "NINA Sky Flats");
             }
         }
         catch (OperationCanceledException)

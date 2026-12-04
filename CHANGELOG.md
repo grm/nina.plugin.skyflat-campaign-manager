@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.13 — 2026-12-04 (test release)
 
 ### Added
 - **Pre-check sky** (container → Advanced, on by default): before each NINA Sky Flats batch SFCM takes 1–2 unsaved probe exposures (first at the filter minimum). When they prove the sky is too bright or too dark for the filter, NINA's exposure search (up to ~20 frames, possibly near the maximum exposure) is skipped. Retries while waiting for twilight then cost one short exposure. Probes are never saved nor counted.

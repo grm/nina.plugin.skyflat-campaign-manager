@@ -14,7 +14,7 @@ using SkyFlatCampaignManager.Core.Equipment;
 
 namespace NINA.Plugin.SkyFlatCampaignManager.Services;
 
-/// <summary>Sequencer-editable session settings shared by the container and the legacy instruction.</summary>
+/// <summary>Sequencer-editable session settings of the Sky Flat Campaign Container.</summary>
 public interface ISkyFlatRunSettings
 {
     string CampaignKey { get; }

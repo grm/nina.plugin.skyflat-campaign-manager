@@ -46,7 +46,7 @@ public class SmokeTests
         xamlPath.Should().NotBeNull("the integration test should be running from a repository checkout");
         var xaml = File.ReadAllText(xamlPath!);
 
-        foreach (var property in new[] { "FlatsRequired", "FlatsAccepted", "FlatsRemaining", "CurrentFilter", "ProgressText", "FilterStrategyDescription", "StrategyDescription", "FilterProgressRows" })
+        foreach (var property in new[] { "FlatsRequired", "FlatsAccepted", "FlatsRemaining", "CurrentFilter", "ProgressText", "FilterStrategyDescription", "FilterProgressRows" })
         {
             xaml.Should().Contain($"{{Binding {property}, Mode=OneWay}}",
                 $"'{property}' is read-only and WPF must never attempt to write back to it");
@@ -94,20 +94,16 @@ public class SmokeTests
 
         root.Should().NotBeNull("the integration test should be running from a repository checkout");
 
-        // Both the container and the legacy instruction run through SkyFlatSessionHost.
+        // The container runs through SkyFlatSessionHost.
         var host = File.ReadAllText(Path.Combine(root!, "src", "SkyFlatCampaignManager", "Services", "SkyFlatSessionHost.cs"));
         host.Should().Contain("progress?.Report(new ApplicationStatus { Status = string.Empty })");
         host.Should().Contain("nina.ApplicationStatus.StatusUpdate(new ApplicationStatus { Source = PluginIdentity.ShortName, Status = string.Empty })");
         host.Should().Contain("statusActive = false");
 
-        foreach (var relativePath in new[]
-        {
-            Path.Combine("src", "SkyFlatCampaignManager", "Sequencer", "Containers", "SkyFlatCampaignContainer.cs"),
-            Path.Combine("src", "SkyFlatCampaignManager", "Sequencer", "Instructions", "RunSkyFlatCampaignInstruction.cs")
-        })
-        {
-            File.ReadAllText(Path.Combine(root!, relativePath)).Should().Contain("SkyFlatSessionHost.RunAsync(");
-        }
+        File.ReadAllText(Path.Combine(root!, "src", "SkyFlatCampaignManager", "Sequencer", "Containers", "SkyFlatCampaignContainer.cs"))
+            .Should().Contain("SkyFlatSessionHost.RunAsync(");
+        File.Exists(Path.Combine(root!, "src", "SkyFlatCampaignManager", "Sequencer", "Instructions", "RunSkyFlatCampaignInstruction.cs"))
+            .Should().BeFalse("the legacy Run Sky Flat Campaign instruction was removed in favour of the container");
     }
 
     [Fact]

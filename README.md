@@ -48,7 +48,6 @@ Exposure search and twilight exposure compensation are N.I.N.A.'s. SFCM adds wha
 ## Features
 
 - Advanced Sequencer **Sky Flat Campaign Container** with blocking custom event hooks
-- Backward-compatible **Run Sky Flat Campaign** instruction
 - Conditions: **Sky Flat Campaign Required**, **Sky Flat Window Available**
 - **Reset / Invalidate** campaign instruction
 - Conditions: **Sky Flats Remaining**
@@ -196,7 +195,7 @@ values without SFCM depending on Ground Station.
 2. Mode=`Morning`, Wait for sky=true
 3. SFCM may start early and waits for the usable twilight window
 
-The older **Run Sky Flat Campaign** instruction remains available for existing sequences.
+The former **Run Sky Flat Campaign** instruction has been removed. A sequence that still contains it loads with an "unknown item" in its place: replace it with a **Sky Flat Campaign Container** (same campaign key, same settings).
 
 ### Multi-day
 

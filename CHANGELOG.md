@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- The legacy **Run Sky Flat Campaign** instruction. Use the **Sky Flat Campaign Container** (same engine, plus event containers and per-filter progress). Old sequences still load; NINA shows the removed instruction as an unknown item to replace.
+
 ## 0.0.13 — 2026-12-04 (test release)
 
 ### Added

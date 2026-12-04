@@ -448,52 +448,6 @@
         </StackPanel>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type instr:RunSkyFlatCampaignInstruction}">
-        <StackPanel Orientation="Vertical" Margin="4">
-            <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Mode" Width="110" VerticalAlignment="Center"/><ComboBox Width="160" SelectedItem="{Binding Mode}" ItemsSource="{Binding Source={StaticResource CampaignModeValues}}"/></StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Filter order" Width="110" VerticalAlignment="Center"/><ComboBox Width="200" SelectedItem="{Binding Strategy}" ItemsSource="{Binding Source={StaticResource FilterOrderStrategyValues}}"/></StackPanel>
-            <TextBlock Text="{Binding StrategyDescription, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.75" Margin="0,2,0,2"/>
-            <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Campaign key" Width="110" VerticalAlignment="Center"/><TextBox Width="160" Text="{Binding CampaignKey, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Max minutes" Width="110" VerticalAlignment="Center"/><TextBox Width="80" Text="{Binding MaxDurationMinutes, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-
-            <Border Margin="0,6,0,2" Padding="6" BorderThickness="1" BorderBrush="#40808080">
-                <StackPanel>
-                    <TextBlock Text="Mount / sky-flat pointing" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Pointing" Width="110" VerticalAlignment="Center"/><ComboBox Width="160" SelectedItem="{Binding PointingMode}" ItemsSource="{Binding Source={StaticResource PointingModeValues}}"/></StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Tracking" Width="110" VerticalAlignment="Center"/><ComboBox Width="160" SelectedItem="{Binding Tracking}" ItemsSource="{Binding Source={StaticResource TrackingModeValues}}"/></StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Alt / Az (deg)" Width="110" VerticalAlignment="Center"/><TextBox Width="65" Text="{Binding TargetAltitudeDegrees, UpdateSourceTrigger=PropertyChanged}" ToolTip="Used with AltAz pointing. Default 70°."/><TextBox Width="65" Margin="6,0,0,0" Text="{Binding TargetAzimuthDegrees, UpdateSourceTrigger=PropertyChanged}" ToolTip="Used with AltAz pointing. Default 270°."/></StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Sun offset (deg)" Width="110" VerticalAlignment="Center"/><TextBox Width="65" Text="{Binding SunOffsetDegrees, UpdateSourceTrigger=PropertyChanged}" ToolTip="Used only with OffsetFromSun pointing."/></StackPanel>
-                    <WrapPanel Orientation="Horizontal" Margin="0,3,0,0">
-                        <StackPanel Orientation="Horizontal" Margin="0,2,16,2"><TextBlock Text="Restore at end" VerticalAlignment="Center" Margin="0,0,8,0"/><CheckBox IsChecked="{Binding RestorePointingAtEnd}" VerticalAlignment="Center"/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2,16,2"><TextBlock Text="Dither flats" VerticalAlignment="Center" Margin="0,0,8,0"/><CheckBox IsChecked="{Binding DitherBetweenFrames}" VerticalAlignment="Center"/></StackPanel>
-                    </WrapPanel>
-                    <TextBlock Text="Default: slew Alt 70° / Az 270°, tracking off. Select KeepCurrent if your NINA sequence already performs the slew." TextWrapping="Wrap" Opacity="0.7" Margin="0,3,0,0"/>
-                </StackPanel>
-            </Border>
-
-            <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-                <StackPanel Orientation="Horizontal" Margin="0,2,16,2"><TextBlock Text="Wait for sky" VerticalAlignment="Center" Margin="0,0,8,0"/><CheckBox IsChecked="{Binding AllowWaitForSky}" VerticalAlignment="Center"/></StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,2,16,2"><TextBlock Text="Use SQM" VerticalAlignment="Center" Margin="0,0,8,0"/><CheckBox IsChecked="{Binding UseSqm}" VerticalAlignment="Center"/></StackPanel>
-            </WrapPanel>
-
-            <Expander Header="Advanced" IsExpanded="False" Margin="0,5,0,0">
-                <Border Padding="6" BorderThickness="1" BorderBrush="#40808080">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Pre-check sky" Width="150" VerticalAlignment="Center"/><CheckBox IsChecked="{Binding PreCheckSky}" VerticalAlignment="Center" ToolTip="Before each NINA Sky Flats batch, take 1–2 unsaved exposures (first at the filter minimum). If they prove the sky is too bright or too dark for this filter, skip NINA&apos;s exposure search (up to ~20 frames). Never saved, never counted."/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Adaptive retry wait" Width="150" VerticalAlignment="Center"/><CheckBox IsChecked="{Binding AdaptiveProbeWait}" VerticalAlignment="Center" ToolTip="When NINA reports the sky is not ready yet for a filter, wait longer the further the measured level was from the target."/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Retry wait min (s)" Width="150" VerticalAlignment="Center"/><TextBox Width="65" Text="{Binding MinProbeWaitSeconds, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Retry wait max (s)" Width="150" VerticalAlignment="Center"/><TextBox Width="65" Text="{Binding MaxProbeWaitSeconds, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Wait failsafe (min)" Width="150" VerticalAlignment="Center"/><TextBox Width="65" Text="{Binding MaxWaitMinutes, UpdateSourceTrigger=PropertyChanged}" ToolTip="Maximum continuous wait for one reason before the session exits cleanly."/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Skip late evening start" Width="150" VerticalAlignment="Center"/><CheckBox IsChecked="{Binding SkipLateEveningStart}" VerticalAlignment="Center"/></StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Latest evening start (°)" Width="150" VerticalAlignment="Center"/><TextBox Width="65" Text="{Binding LatestEveningStartSunAltitudeDegrees, UpdateSourceTrigger=PropertyChanged}" ToolTip="Default -10°. Only checked when an Evening session starts."/></StackPanel>
-                        <TextBlock Text="Defaults: adaptive retry 30–120 s (minimum 10 s; each retry is a full NINA exposure search); late-evening start cutoff ON at -10°. Morning has no soft start cutoff. Frames failing SFCM validation are never saved; only NINA-confirmed saves are counted." TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"/>
-                    </StackPanel>
-                </Border>
-            </Expander>
-            <TextBlock Text="{Binding ProgressText, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.85" Margin="0,4,0,0"/>
-        </StackPanel>
-    </DataTemplate>
-
     <DataTemplate DataType="{x:Type instr:ResetSkyFlatCampaignInstruction}"><StackPanel Orientation="Horizontal" Margin="4"><TextBlock Text="Action" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox Width="140" Text="{Binding Action, UpdateSourceTrigger=PropertyChanged}"/><TextBlock Text="Key" VerticalAlignment="Center" Margin="12,0,4,0"/><TextBox Width="100" Text="{Binding CampaignKey, UpdateSourceTrigger=PropertyChanged}"/><TextBlock Text="Filter" VerticalAlignment="Center" Margin="12,0,4,0"/><TextBox Width="80" Text="{Binding FilterName, UpdateSourceTrigger=PropertyChanged}"/></StackPanel></DataTemplate>
     <DataTemplate DataType="{x:Type instr:SkyFlatDiagnosticInstruction}"><StackPanel Orientation="Horizontal" Margin="4"><TextBlock Text="Take test image" VerticalAlignment="Center" Margin="0,0,8,0"/><CheckBox IsChecked="{Binding TakeTestImage}" VerticalAlignment="Center"/><TextBlock Text="Exposure (s)" Margin="16,0,4,0" VerticalAlignment="Center"/><TextBox Width="60" Text="{Binding TestExposureSeconds, UpdateSourceTrigger=PropertyChanged}"/><TextBlock Text="Campaign" Margin="16,0,4,0" VerticalAlignment="Center"/><TextBox Width="100" Text="{Binding CampaignKey, UpdateSourceTrigger=PropertyChanged}"/></StackPanel></DataTemplate>
     <DataTemplate DataType="{x:Type cond:SkyFlatCampaignRequiredCondition}"><StackPanel Orientation="Vertical" Margin="4"><StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Key" VerticalAlignment="Center" Margin="0,0,4,0"/><TextBox Width="100" Text="{Binding CampaignKey, UpdateSourceTrigger=PropertyChanged}"/></StackPanel><WrapPanel Orientation="Horizontal" Margin="0,4,0,0"><StackPanel Orientation="Horizontal" Margin="0,2,12,2"><TextBlock Text="Incomplete" VerticalAlignment="Center" Margin="0,0,6,0"/><CheckBox IsChecked="{Binding MatchIncomplete}" VerticalAlignment="Center"/></StackPanel><StackPanel Orientation="Horizontal" Margin="0,2,12,2"><TextBlock Text="Expired" VerticalAlignment="Center" Margin="0,0,6,0"/><CheckBox IsChecked="{Binding MatchExpired}" VerticalAlignment="Center"/></StackPanel><StackPanel Orientation="Horizontal" Margin="0,2,12,2"><TextBlock Text="Invalidated" VerticalAlignment="Center" Margin="0,0,6,0"/><CheckBox IsChecked="{Binding MatchInvalidated}" VerticalAlignment="Center"/></StackPanel><StackPanel Orientation="Horizontal" Margin="0,2,12,2"><TextBlock Text="Missing" VerticalAlignment="Center" Margin="0,0,6,0"/><CheckBox IsChecked="{Binding MatchMissing}" VerticalAlignment="Center"/></StackPanel><StackPanel Orientation="Horizontal" Margin="0,2,12,2"><TextBlock Text="Completed" VerticalAlignment="Center" Margin="0,0,6,0"/><CheckBox IsChecked="{Binding MatchCompleted}" VerticalAlignment="Center"/></StackPanel></WrapPanel></StackPanel></DataTemplate>

@@ -12,7 +12,7 @@
 ## Who does what
 
 ```
-Sky Flat Campaign Container / Run Sky Flat Campaign (MEF)
+Sky Flat Campaign Container (MEF)
         │  SkyFlatSessionHost (request, status bar, cleanup)
         ▼
 SkyFlatSessionRunner (Core)                        ← campaign, window, order, waits, events
@@ -121,7 +121,7 @@ Window closed, max duration, or every remaining filter done for the session → 
 - `ITwilightCalculator` (MEF import required by `SkyFlat`)
 - `IImagingMediator.CaptureImage` (diagnostic test image only), `AstroUtil.GetSunAltitude`, `IWeatherDataMediator` → `WeatherDataInfo.SkyQuality` (optional SQM)
 - `ITelescopeMediator.SlewToTopocentricCoordinates` / `SetTrackingEnabled` / `SlewToCoordinatesAsync`
-- Sequence JSON: NINA deserializes with default Newtonsoft settings (unknown properties ignored, enums as integers), so removed properties (`SimulationMode`, `WhenNoFlatsRequired`) do not break existing sequences.
+- Sequence JSON: NINA deserializes with default Newtonsoft settings (unknown properties ignored, enums as integers), so removed properties (`SimulationMode`, `WhenNoFlatsRequired`) do not break existing sequences. The removed `RunSkyFlatCampaignInstruction` type is replaced by NINA's `UnknownSequenceItem` placeholder when an old sequence is loaded.
 
 ## Security
 

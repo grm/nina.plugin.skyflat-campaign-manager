@@ -115,6 +115,7 @@ public sealed class NinaSkyFlatBatchExecutor : ISkyFlatBatchExecutor
             {
                 metaData.GenericHeaders.Add(new StringMetaDataHeader("SFCMVAL", "T", "Validated by SFCM before save"));
                 metaData.GenericHeaders.Add(new StringMetaDataHeader("SFCMCAMP", request.CampaignId, "Sky Flat Campaign Id"));
+                metaData.GenericHeaders.Add(new StringMetaDataHeader("SFCMKEY", request.CampaignKey, "Sky Flat Campaign key"));
                 metaData.GenericHeaders.Add(new StringMetaDataHeader("SFCMVER", PluginIdentity.Version, "SFCM plugin version"));
                 metaData.GenericHeaders.Add(new StringMetaDataHeader("SFCMMODE", request.Mode.ToString(), "Morning/Evening mode"));
                 metaData.GenericHeaders.Add(new DoubleMetaDataHeader("SFCMADU", stats.MedianAdu, "ROI median ADU"));

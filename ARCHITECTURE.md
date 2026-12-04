@@ -39,6 +39,7 @@ IImageSaveMediator.ImageSaved (file written) → CampaignService.RecordSavedFlat
 | Sun window, late-evening skip, waits, filter order, stop/resume, events | SFCM `SkyFlatSessionRunner` |
 | Readout mode per filter (set before the batch, restored after) | SFCM adapter → `ICameraMediator.SetReadoutModeForNormalImages` |
 | Mount pointing + sun separation guard | SFCM `NinaMountPositioningService` |
+| File-pattern tokens `$$SFCMCAMPAIGN$$` / `$$SFCMKEY$$` / `$$SFCMMODE$$` (values read from the SFCM FITS keywords of each image; `NoCampaign` otherwise) | SFCM `SfcmImagePatterns` (`BeforeFinalizeImageSaved` + `AddImagePattern`, `IOptionsVM.AddImagePattern`) |
 | Optional pre-check (≤ 2 unsaved probes, never saved) to skip a pointless NINA exposure search | SFCM `SkyPreCheck` + `NinaSkyFlatBatchExecutor.ProbeAsync` (`IImagingMediator.CaptureImage`) |
 
 ## Native Twilight Sky Flats (NINA 3.2) — what it guarantees and what it does not

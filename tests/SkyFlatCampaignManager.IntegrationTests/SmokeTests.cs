@@ -107,6 +107,26 @@ public class SmokeTests
     }
 
     [Fact]
+    public void File_pattern_tokens_come_from_sfcm_headers_and_default_for_other_images()
+    {
+        var sfcm = new List<NINA.Image.ImageData.IGenericMetaDataHeader>
+        {
+            new NINA.Image.ImageData.StringMetaDataHeader("SFCMVAL", "T", ""),
+            new NINA.Image.ImageData.StringMetaDataHeader("SFCMCAMP", "2026-12-04-default", ""),
+            new NINA.Image.ImageData.StringMetaDataHeader("SFCMKEY", "obs/main", ""),
+            new NINA.Image.ImageData.StringMetaDataHeader("SFCMMODE", "Evening", "")
+        };
+        NINA.Plugin.SkyFlatCampaignManager.Services.SfcmImagePatterns.ResolveValues(sfcm)
+            .Should().Be(("2026-12-04-default", "obs_main", "Evening"), "values are made safe for folder names");
+
+        var other = new List<NINA.Image.ImageData.IGenericMetaDataHeader>();
+        NINA.Plugin.SkyFlatCampaignManager.Services.SfcmImagePatterns.ResolveValues(other)
+            .Should().Be(("NoCampaign", "NoCampaign", "NoCampaign"));
+        NINA.Plugin.SkyFlatCampaignManager.Services.SfcmImagePatterns.ResolveValues(null)
+            .Campaign.Should().Be("NoCampaign");
+    }
+
+    [Fact]
     public void Status_bar_entry_is_short_and_structured()
     {
         var status = NINA.Plugin.SkyFlatCampaignManager.Services.SkyFlatSessionHost.StatusBar(new SkyFlatCampaignManager.Core.Campaigns.SkyFlatSessionProgress

@@ -41,6 +41,7 @@ public sealed class FlatBatchRequest
     public int Count { get; init; }
     public CampaignMode Mode { get; init; }
     public string CampaignId { get; init; } = string.Empty;
+    public string CampaignKey { get; init; } = string.Empty;
     public bool Dither { get; init; }
     public IFlatSaveGate Gate { get; init; } = null!;
 }

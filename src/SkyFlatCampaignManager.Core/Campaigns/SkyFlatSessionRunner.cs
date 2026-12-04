@@ -537,6 +537,7 @@ public sealed class SkyFlatSessionRunner
                     Count = remaining,
                     Mode = mode,
                     CampaignId = campaign.CampaignId,
+                    CampaignKey = request.CampaignKey,
                     Dither = request.DitherBetweenFrames,
                     Gate = gate
                 }, batchCts.Token);

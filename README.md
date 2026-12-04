@@ -213,6 +213,18 @@ Leave **Use SQM** unchecked. Everything is decided from camera frames.
 
 Enable **Use SQM**. The weather device's `SkyQuality` is read when a flat is saved and stored in the campaign ledger. It never influences exposure or acceptance, and a missing or disconnected SQM never blocks or fails flats.
 
+## Where flats are saved
+
+NINA writes SFCM's flats with its normal save pipeline: profile **image file path** + the **FLAT file pattern** (Options › Imaging). SFCM adds three tokens to NINA's pattern editor:
+
+| Token | Example | Meaning |
+|---|---|---|
+| `$$SFCMCAMPAIGN$$` | `2026-12-04-default` | Campaign id — changes only when a new campaign starts (expiry, invalidation, reset); identical across evenings and mornings |
+| `$$SFCMKEY$$` | `default` | Campaign key |
+| `$$SFCMMODE$$` | `Evening` / `Morning` | Twilight |
+
+Example FLAT pattern, one folder per campaign and filter: `SkyFlats\$$SFCMCAMPAIGN$$\$$FILTER$$\$$DATETIME$$_$$SFCMMODE$$_$$EXPOSURETIME$$s`. Images that are not SFCM flats (flat wizard, panel, other plugins) get `NoCampaign`, so the pattern never produces a literal `$$…$$` folder. Values come from the FITS keywords SFCM writes on each validated flat (`SFCMCAMP`, `SFCMKEY`, `SFCMMODE`, `SFCMVAL=T`); the campaign JSON (`savedFlats`) also lists every validated file path.
+
 ## How acquisition works
 
 For each filter SFCM builds NINA's **Twilight Sky Flats** instruction with the filter's settings and the number of flats still missing, and gives it an SFCM save mediator:

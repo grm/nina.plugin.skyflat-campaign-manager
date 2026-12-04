@@ -76,6 +76,7 @@ public static class SkyFlatSessionHost
         }
 
         void Log(string m) => Logger.Info($"[{PluginIdentity.ShortName}] {m}");
+        SfcmImagePatterns.EnsureSubscribed(nina.ImageSave);
         var options = PluginServiceFactory.CreateOptionsFromSettings();
         var executor = new NinaSkyFlatBatchExecutor(nina.Profile, nina.Camera, nina.Telescope, nina.Imaging,
             nina.ImageSave, nina.ImageHistory, nina.FilterWheel, nina.Twilight, parent, progress, options.RoiFraction, Log);

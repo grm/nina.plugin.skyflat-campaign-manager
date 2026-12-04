@@ -7,6 +7,8 @@ using NINA.Core.Utility;
 using NINA.Plugin;
 using NINA.Plugin.Interfaces;
 using NINA.Profile.Interfaces;
+using NINA.WPF.Base.Interfaces.Mediator;
+using NINA.WPF.Base.Interfaces.ViewModel;
 using NINA.Plugin.SkyFlatCampaignManager.Properties;
 using NINA.Plugin.SkyFlatCampaignManager.Services;
 using NINA.Plugin.SkyFlatCampaignManager.ViewModels;
@@ -26,9 +28,12 @@ public class SkyFlatCampaignManagerPlugin : PluginBase, INotifyPropertyChanged
     private string _filterConfigStatus = string.Empty;
 
     [ImportingConstructor]
-    public SkyFlatCampaignManagerPlugin(IProfileService profileService)
+    public SkyFlatCampaignManagerPlugin(IProfileService profileService, IOptionsVM optionsVM, IImageSaveMediator imageSaveMediator)
     {
         _profileService = profileService;
+        // $$SFCMCAMPAIGN$$ / $$SFCMKEY$$ / $$SFCMMODE$$ file-pattern tokens (see SfcmImagePatterns).
+        SfcmImagePatterns.RegisterInOptions(optionsVM);
+        SfcmImagePatterns.EnsureSubscribed(imageSaveMediator);
         if (Settings.Default.UpdateSettings)
         {
             Settings.Default.Upgrade();

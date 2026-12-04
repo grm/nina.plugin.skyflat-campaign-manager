@@ -7,9 +7,9 @@
 
 **Automated evening and morning sky-flat campaigns for N.I.N.A., without a flat panel.**
 
-Sky Flat Campaign Manager (SFCM) turns twilight flats into a persistent, unattended workflow. It decides when the sky is usable, selects the next filter, adapts exposure time as twilight changes, validates each flat against the configured histogram target, and resumes unfinished campaigns on later evenings or mornings.
+Sky Flat Campaign Manager (SFCM) turns twilight flats into a persistent, unattended, multi-day campaign. It decides when the sky is usable, chooses the next filter, runs N.I.N.A.'s own **Twilight Sky Flats** instruction for it, validates every frame *before* NINA writes it, and resumes unfinished filters on later evenings or mornings.
 
-Only **accepted flats** are saved to disk and NINA Image History. Rejected exposure-search probes are discarded. Campaign state is persisted after every accepted flat, so a crash, power loss, weather interruption, or closed twilight window does not lose progress.
+Exposure search and twilight exposure compensation are N.I.N.A.'s. SFCM adds what the native instruction does not have: a campaign with per-filter targets that survives restarts, a direction-aware twilight window, filter ordering, a median + saturation check before save, and a counter that only advances when NINA confirms a validated file was written. Exposure-search probes and rejected frames are never saved; queued-but-unwritten saves are never counted.
 
 **SQM / weather SkyQuality is optional.** Camera histogram/ADU measurement remains authoritative.
 
@@ -22,13 +22,15 @@ Only **accepted flats** are saved to disk and NINA Image History. Rejected expos
 - Runs from a single **Sky Flat Campaign Container** in NINA Advanced Sequencer.
 - Persists per-filter progress across nights and resumes exactly where it stopped.
 - Supports evening and morning twilight with direction-aware astronomical windows.
-- Adapts exposure with NINA 3.2's Twilight Sky Flats exposure model, while SFCM still decides which frames count.
+- Acquires with NINA 3.2's native **Twilight Sky Flats** (exposure search, twilight compensation, dithering), one batch per filter.
+- Validates each frame before save (ROI **median** within target ± tolerance, saturated pixels under the limit, expected filter/gain/offset) and counts it only after NINA reports the file written.
 - Supports per-filter target count, minimum usable count, histogram target/tolerance, gain, offset, binning, readout mode, exposure bounds, manual evening/morning order, and priority.
-- Chooses the filter order in the sequencer. **Manual** follows the evening or morning order and is never replaced by the adaptive strategy.
+- Explicit **Filter order** choice in the sequencer. **Manual** strictly follows the evening or morning order and is never replaced by another strategy.
+- Shows validated / target / minimum / remaining per filter in the container and on the options page.
 - Can wait when started too early and can **skip a late evening start** to protect science imaging time.
 - Exposes blocking lifecycle hooks for Ground Station, Discord notifications, scripts, or any other NINA instruction.
-- Works without an SQM; optional SkyQuality data is used only for anticipation.
-- Includes dry-run, simulation, diagnostics, campaign reset/invalidate, and reusable sequencer conditions.
+- Works without an SQM; an optional SkyQuality reading is only recorded with each saved flat.
+- Includes diagnostics, campaign reset/invalidate, and reusable sequencer conditions.
 
 ## Quick start
 
@@ -49,11 +51,11 @@ Only **accepted flats** are saved to disk and NINA Image History. Rejected expos
 - Backward-compatible **Run Sky Flat Campaign** instruction
 - Conditions: **Sky Flat Campaign Required**, **Sky Flat Window Available**
 - **Reset / Invalidate** campaign instruction
-- **Diagnostic** instruction (camera ADU, filter, SQM, paths, sun altitude)
-- Explicit filter-order strategy: Manual, Adaptive, Recommended morning/evening, Highest exposure, Lowest exposure, Closest to optimal sun altitude, User priority
-- Atomic JSON campaign state with schema versioning
-- Dry-run and simulation modes
-- Optional hybrid SQM anticipation via weather `SkyQuality`
+- Conditions: **Sky Flats Remaining**
+- **Diagnostic** instruction (connections, bit depth, SQM, paths, sun altitude, campaign progress, optional unsaved test image measured like the save gate)
+- Filter-order strategies: Manual, User priority (strict); Adaptive, Recommended morning/evening, Highest exposure, Lowest exposure, Closest to optimal sun altitude (flexible)
+- Atomic JSON campaign state with schema versioning and a ledger of saved flat files
+- Optional SQM reading via weather `SkyQuality`
 
 ## Screenshots
 
@@ -71,7 +73,7 @@ The **Sky Flat Campaign Container** evaluates campaign state itself and exposes 
 
 ### Campaign and twilight controls
 
-Configure pointing/tracking, adaptive probe timing, failsafe behavior, and the late-evening start guard that can hand control back to science imaging when twilight is already too advanced.
+Configure pointing/tracking, retry timing, failsafe behavior, and the late-evening start guard that can hand control back to science imaging when twilight is already too advanced.
 
 ![Sky Flat Campaign Container advanced settings](docs/images/container-advanced.png)
 
@@ -100,15 +102,30 @@ dotnet build SkyFlatCampaignManager.sln -c Release
 
 Plugin options page (Plugins tab):
 
-- Enable / dry-run / detailed logging
+- Enable / detailed logging
 - Campaign name, validity days, auto-restart when expired
 - State directory (default `%LOCALAPPDATA%\NINA\SFCM`)
 - Default target count / target histogram level (%) / tolerance (% of target)
 - Sun safety separation degrees
 
-Per-filter grid: target count, minimum acceptable count, **target histogram level (%)** and **tolerance (% of target)**, gain/offset/binning, readout mode (`-1` leaves the camera mode unchanged), min/max exposure, evening/morning order, priority.
+Per-filter grid: on/off, target count, minimum acceptable count, **target histogram level (%)** and **tolerance (% of target)**, gain/offset (`-1` = camera default), binning, readout mode (`-1` leaves the camera mode unchanged; otherwise applied for that filter's flats and restored afterwards), min/max exposure, evening/morning order, priority.
 
-On the sequencer item, **Filter order** selects the strategy. **Manual** shoots incomplete filters by `Eve#` in the evening and `Morn#` in the morning, including when a campaign resumes. **Adaptive** picks the filter closest to leaving its usable exposure range, and is used only when that strategy is selected. The other strategies keep their previous meaning: recommended morning/evening (highest exposure at dusk, lowest at dawn), highest exposure, lowest exposure, closest previous sun altitude, and the priority column.
+**Campaign progress** table (options page and container): validated flats, target, minimum, remaining, frames rejected before save, status.
+
+### Filter order
+
+Chosen on the sequencer item (**Filter order**); the description of the selected strategy is shown below it.
+
+| Strategy | Behaviour |
+|---|---|
+| **Manual** (default for new items) | `Eve#` at dusk, `Morn#` at dawn, lowest first; resumes in the same order. **Strict:** if the sky is not ready yet for the next filter, SFCM waits for it rather than jumping ahead. A filter is skipped only when it is complete, when twilight has passed its exposure range for this session, or after repeated rejections/errors. |
+| **User priority** | `Prio` column, same strict rules. |
+| **Adaptive** | Filter whose last validated exposure is closest to the limit twilight pushes it toward (evening max, morning min). If one filter is not ready, the next ready one is used. |
+| **Recommended morning/evening** | Evening: longest last validated exposure first. Morning: shortest first. |
+| **Highest / Lowest exposure first** | By last validated exposure, evening and morning. |
+| **Closest to optimal window** | Filter whose last validated flat was taken at the sun altitude nearest to now. |
+
+Learned strategies put filters without history last, in manual order. Existing sequences keep the strategy they saved — sequences created before this version were saved with **Adaptive** (the old hidden default); select **Manual** to use `Eve#`/`Morn#`.
 
 Filter lists come from the **active NINA profile filter wheel** — LRGBSHO is not assumed.
 
@@ -118,9 +135,9 @@ The acceptance target is a **normalized histogram level** — a percentage of fu
 
 - **Target histogram level**: e.g. 40% of full scale
 - **Tolerance**: a percentage *of the target* (NINA-style), e.g. ±10% of a 40% target accepts 36–44% of full scale
-- `maxAdu` is read from the camera's configured bit depth (`ICameraSettings.BitDepth` — 12-bit/4095, 14-bit/16383, 16-bit/65535, etc.), never assumed to be 65535
-- Acceptance validates the robust **median** (not the mean); the mean is shown as an extra diagnostic only
-- Diagnostics and logs show both forms, e.g. `Measured median histogram level: 39.2% / 25690 ADU`
+- Full scale is `2^BitDepth − 1` of the captured image (12-bit/4095, 14-bit/16383, 16-bit/65535…), never assumed; an unknown bit depth rejects the frame
+- NINA's Twilight Sky Flats uses target and tolerance on the full-frame **mean** to search the exposure and pick candidate frames; SFCM then accepts only if the central-ROI **median** is within the same tolerance and the saturated fraction is under 1%
+- Saved files carry `SFCMVAL=T`, `SFCMADU`, `SFCMHISF`, `SFCMSAT`, `SFCMCAMP`, `SFCMMODE`, `SFCMVER` FITS keywords
 
 Existing `TargetAdu`/`AduTolerance` filter configurations are migrated automatically to the normalized fields the first time they're loaded — no manual action needed, and in-progress campaign counts are never reset by this migration. See [`CHANGELOG.md`](CHANGELOG.md) for the exact migration formula.
 
@@ -149,7 +166,7 @@ campaign. An outer IF/loop is therefore optional.
 Custom event containers are blocking and run sequentially before SFCM continues:
 
 - Campaign Required / Campaign Not Required (Skip)
-- Before Wait / After Wait (one pair per continuous twilight wait episode, not per 5–30 s probe)
+- Before Wait / After Wait (one pair per continuous wait episode, not per retry)
 - Before Filter / After Filter Complete
 - Campaign Completed / Session Incomplete / Error
 
@@ -174,7 +191,7 @@ values without SFCM depending on Ground Station.
 
 1. Add **Sky Flat Campaign Container**
 2. Mode=`Morning`, Wait for sky=true
-3. SFCM may start early and waits adaptively for the usable twilight window
+3. SFCM may start early and waits for the usable twilight window
 
 The older **Run Sky Flat Campaign** instruction remains available for existing sequences.
 
@@ -188,27 +205,37 @@ Insert **Reset or Invalidate Sky Flat Campaign** with Action=`Invalidate` and a 
 
 ## Without SQM
 
-Leave **Use SQM** unchecked. All feasibility and acceptance decisions use camera frames.
+Leave **Use SQM** unchecked. Everything is decided from camera frames.
 
 ## With SQM
 
-Enable **Use SQM**. Weather equipment `SkyQuality` is used for anticipation only. Stale/disconnected SQM falls back to camera without failing the campaign.
+Enable **Use SQM**. The weather device's `SkyQuality` is read when a flat is saved and stored in the campaign ledger. It never influences exposure or acceptance, and a missing or disconnected SQM never blocks or fails flats.
 
-## What stays outside NINA's Sky Flat instruction
+## How acquisition works
 
-NINA 3.2's **Sky Flat** instruction adjusts exposure from the mean ADU and saves a frame as soon as that mean is inside tolerance. Its save events cannot reject a frame, its save queue does not report a reliable count back to the instruction, and its 3.2 progress counter advances for frames that are not saved. SFCM therefore keeps the capture loop:
+For each filter SFCM builds NINA's **Twilight Sky Flats** instruction with the filter's settings and the number of flats still missing, and gives it an SFCM save mediator:
 
-- only a frame whose **median** is inside the configured tolerance, whose central ROI is under the saturation limit, and whose save succeeds increments the campaign
-- search probes and rejected frames are not saved and do not increment the accepted count
-- the next exposure after a measured frame uses NINA's `SkyFlat.SkyFlatExposureDetermination` (the same ADU-history step the native instruction uses). The private non-linear fallback inside NINA is not available; a missing or non-finite prediction falls back to SFCM's proportional step
+1. NINA searches the exposure and captures. Frames whose mean is out of tolerance are never offered for saving (NINA behaviour).
+2. Each frame NINA wants to save goes to SFCM first. Median, saturation and filter/gain/offset are checked on the raw image. **Rejected → not written.** Accepted → handed to NINA's normal save queue (file pattern, history, other plugins unchanged).
+3. When NINA reports the file **written**, SFCM records it in the campaign ledger and increments the filter's validated count, in one atomic save. A failed or still-queued save is not counted; the same file is never counted twice.
+4. The twilight window is checked every 5 s while NINA runs; when it closes, NINA's instruction is cancelled and the session stops cleanly.
 
-Campaign JSON, including accepted counts, is unchanged by this split. Existing sequences keep their saved strategy; the default remains Adaptive until you choose Manual.
+### Limits imposed by NINA 3.2's API
+
+- NINA cannot be told to reject a frame from its own save events, so SFCM provides the save mediator itself (public constructor parameter of `SkyFlat`).
+- NINA's loop counter is not a saved-file count in 3.2.0.9001 (it advances before each capture and on an early stop); SFCM ignores it.
+- NINA chooses candidate frames on the **mean**; a frame SFCM rejects on the median or saturation costs one exposure, and the missing flats are taken in a new NINA batch (new exposure search).
+- NINA's exposure search always starts from scratch (it cannot be seeded with the previous exposure), so every batch and every retry after "sky not ready yet" begins with a short series of unsaved search frames. Retries are spaced by **Retry wait min/max** (minimum 10 s).
+- When NINA stops a batch it does not report which limit was hit; SFCM infers it from the last measured mean, or from the twilight direction.
+- A file whose save confirmation arrives more than 6 minutes after the session ended, or while NINA is being killed, is on disk but not counted (never the reverse).
+- Dry-run and simulation modes were removed: acquisition is NINA's own instruction. Use NINA's camera/filter wheel/mount simulators to rehearse a sequence, and the **Diagnostic** instruction to check configuration and progress.
 
 ## Limits
 
 - Full plugin build requires Windows (WPF)
 - Pointing near the Sun is refused by a configurable angular safety limit
-- Acceptance uses the median plus a central-ROI saturation fraction, not star detection
+- Acceptance uses the central-ROI median and saturation fraction, not star detection
+- Rotator angle is not managed
 - Official NINA plugin repository listing is a separate publish step (ZIP/manifest ready)
 
 ## Recovery
@@ -217,6 +244,7 @@ Campaign JSON, including accepted counts, is unchanged by this split. Existing s
 - Corrupted JSON falls back to `.bak`
 - Use diagnostic instruction to verify camera/path/sun
 - Use reset instruction to clear a filter or force a new campaign
+- Campaign files from SFCM ≤ 0.0.11 (schema 1) are migrated on load without changing counts; after the first save they are schema 2 and older SFCM versions refuse them (restore the `.bak` to downgrade)
 
 ## Docs
 

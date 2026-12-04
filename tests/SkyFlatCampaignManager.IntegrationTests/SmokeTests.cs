@@ -129,16 +129,16 @@ public class SmokeTests
     }
 
     [Fact]
-    public void Gated_save_mediator_drops_rejected_frames_and_never_shuts_down_nina()
+    public async Task Gated_save_mediator_drops_rejected_frames_and_never_shuts_down_nina()
     {
         var forwarded = 0;
         var inner = new RecordingSaveMediator(() => forwarded++);
         var gated = new NINA.Plugin.SkyFlatCampaignManager.Adapters.GatedImageSaveMediator(inner, _ => Task.FromResult(false));
-        gated.Enqueue(null!, null!, null!, CancellationToken.None).GetAwaiter().GetResult();
+        await gated.Enqueue(null!, null!, null!, CancellationToken.None);
         forwarded.Should().Be(0);
 
         var accepting = new NINA.Plugin.SkyFlatCampaignManager.Adapters.GatedImageSaveMediator(inner, _ => Task.FromResult(true));
-        accepting.Enqueue(null!, null!, null!, CancellationToken.None).GetAwaiter().GetResult();
+        await accepting.Enqueue(null!, null!, null!, CancellationToken.None);
         forwarded.Should().Be(1);
 
         accepting.Shutdown();

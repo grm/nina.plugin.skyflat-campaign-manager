@@ -439,6 +439,28 @@ public class SkyPreCheckTests
     }
 
     [Fact]
+    public void Level_that_does_not_rise_with_exposure_is_too_dim()
+    {
+        // NINA camera simulator (Random mode): constant 7.6 % whatever the exposure.
+        var first = SkyPreCheck.Evaluate(F, 0.5, 0.076, 0);
+        first.Outcome.Should().Be(PreCheckOutcome.NeedProbe);
+        SkyPreCheck.Evaluate(F, first.NextExposureSeconds!.Value, 0.076, 1, (0.5, 0.076)).Outcome.Should().Be(PreCheckOutcome.TooDim);
+    }
+
+    [Fact]
+    public void Two_probe_prediction_is_used_with_a_margin_and_bias_does_not_cause_false_rejection()
+    {
+        // Bias 1.5 %: 5 % at 0.5 s, 36.5 % at 5 s → 45 % reached at ~6.2 s: feasible.
+        SkyPreCheck.Evaluate(F, 5, 0.365, 1, (0.5, 0.05)).Outcome.Should().Be(PreCheckOutcome.Feasible);
+        // 2 % at 0.5 s, 4 % at 20 s → lower bound at ~430 s ≫ 1.5 × 30 s.
+        SkyPreCheck.Evaluate(F, 20, 0.04, 1, (0.5, 0.02)).Outcome.Should().Be(PreCheckOutcome.TooDim);
+        // 10.5 % at 0.5 s, 20 % at 10 s → slope 1 %/s → 45 % at 35 s: beyond 30 s but inside the 1.5× margin → left to NINA.
+        SkyPreCheck.Evaluate(F, 10, 0.20, 1, (0.5, 0.105)).Outcome.Should().Be(PreCheckOutcome.Feasible);
+        // Same probes with a smaller slope (0.5 %/s → 60 s) → beyond the margin → too dim.
+        SkyPreCheck.Evaluate(F, 10, 0.20, 1, (0.5, 0.1525)).Outcome.Should().Be(PreCheckOutcome.TooDim);
+    }
+
+    [Fact]
     public void Bright_second_probe_after_a_dim_first_is_feasible()
         => SkyPreCheck.Evaluate(F, 5, 0.95, 1).Outcome.Should().Be(PreCheckOutcome.Feasible);
 }

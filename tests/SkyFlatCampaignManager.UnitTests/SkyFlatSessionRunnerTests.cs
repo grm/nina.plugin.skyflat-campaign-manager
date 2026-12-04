@@ -346,6 +346,19 @@ public class SkyFlatSessionRunnerTests
     }
 
     [Fact]
+    public async Task Pre_check_detects_a_camera_level_that_does_not_scale_with_exposure()
+    {
+        var h = new Harness();
+        h.Executor.ProbeLevel = (filter, _) => filter == "L" ? 0.076 : 0.5; // simulator default Mean 5000
+        var filters = new[] { Filter("L", 1, 1, 1), Filter("Ha", 1, 2, 2) };
+
+        await h.Runner().RunAsync(h.Request(CampaignMode.Evening, FilterOrderStrategyKind.Manual, filters), null, CancellationToken.None);
+
+        h.Executor.Probes.Count(p => p.Filter == "L").Should().Be(2);
+        h.Executor.Batches.Select(b => b.Filter).Should().Equal("Ha");
+    }
+
+    [Fact]
     public async Task Pre_check_probes_are_never_saved_or_counted()
     {
         var h = new Harness();

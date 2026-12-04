@@ -228,6 +228,7 @@ NINA's exposure search can take up to ~20 frames, close to the filter's maximum 
 
 - brighter than the tolerance at the minimum → certainly too bright: NINA's search is skipped (evening: retry later; morning: filter done for the session);
 - too dark, and even the extrapolated exposure exceeds the maximum → certainly too dark: skipped (evening: filter done; morning: retry later);
+- after two dark probes: if the level did not rise with the longer exposure, or the slope between the two probes (bias-free) needs more than 1.5 × the maximum to reach the lower tolerance bound → too dark;
 - otherwise → NINA's Twilight Sky Flats runs normally.
 
 The extrapolation ignores the sensor bias, which can only **underestimate** the exposure needed for a dark frame (and overestimate it for a bright one), so a filter is never skipped by mistake; doubtful cases are left to NINA. Probes are never saved nor counted. This is the only acquisition SFCM performs itself.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Pre-check also uses the slope between its two probes: a level that does not rise with a longer exposure, or a bias-free prediction above 1.5 × the maximum, now skips NINA's exposure search (e.g. NINA's camera simulator in Random mode, whose level ignores the exposure time).
+
 ### Removed
 - The legacy **Run Sky Flat Campaign** instruction. Use the **Sky Flat Campaign Container** (same engine, plus event containers and per-filter progress). Old sequences still load; NINA shows the removed instruction as an unknown item to replace.
 

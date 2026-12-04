@@ -41,11 +41,20 @@ public static class SkyPreCheck
     /// <summary>Below this level the frame carries no usable ratio (black / unreadable).</summary>
     public const double BlackLevel = 0.001;
 
+    /// <summary>
+    /// Two-probe rule safety margin: the bias-free linear prediction must exceed the maximum by this
+    /// factor. It covers twilight changing between the two probes (evening darkening flattens the
+    /// measured slope by roughly 10–20 %).
+    /// </summary>
+    public const double TwoProbeMargin = 1.5;
+
     public static double FirstExposure(FilterCampaignSettings filter) => filter.MinExposureSeconds;
 
     /// <param name="probeIndex">0 for the first probe.</param>
     /// <param name="level">Measured level of the probe as a fraction of full scale (SFCM uses the ROI median).</param>
-    public static PreCheckStep Evaluate(FilterCampaignSettings filter, double exposureSeconds, double level, int probeIndex)
+    /// <param name="previous">Previous probe of the same check (exposure, level), if any.</param>
+    public static PreCheckStep Evaluate(FilterCampaignSettings filter, double exposureSeconds, double level, int probeIndex,
+        (double Exposure, double Level)? previous = null)
     {
         var min = filter.MinExposureSeconds;
         var max = Math.Max(min, filter.MaxExposureSeconds);
@@ -79,6 +88,21 @@ public static class SkyPreCheck
         var needed = exposureSeconds * target / level;
         if (needed > max)
             return new(PreCheckOutcome.TooDim, null, $"needs at least {needed:0.#}s, above the maximum {max:0.###}s");
+
+        // Two probes: the slope between them removes the bias. If more exposure did not raise the
+        // level, or the bias-free prediction to reach even the LOWER tolerance bound is far beyond
+        // the maximum, no exposure in range can work.
+        if (previous is { } p && exposureSeconds > p.Exposure * 1.5)
+        {
+            var slope = (level - p.Level) / (exposureSeconds - p.Exposure);
+            if (slope <= 0)
+                return new(PreCheckOutcome.TooDim, null,
+                    $"level did not rise ({p.Level:P1} at {p.Exposure:0.###}s, {level:P1} at {exposureSeconds:0.###}s); longer exposures will not reach the target");
+            var toLowerBound = exposureSeconds + (lower - level) / slope;
+            if (toLowerBound > max * TwoProbeMargin)
+                return new(PreCheckOutcome.TooDim, null,
+                    $"the two probes predict {toLowerBound:0.#}s to reach the tolerance, far above the maximum {max:0.###}s");
+        }
 
         return lastProbe
             ? new(PreCheckOutcome.Feasible, null, $"about {needed:0.##}s needed; left to NINA")

@@ -229,6 +229,7 @@ public sealed class SkyFlatSessionRunner
         async Task<(SkyBrightnessVerdict Verdict, double Level)?> PreCheckAsync(FilterCampaignSettings filter, CancellationToken token)
         {
             var exposure = SkyPreCheck.FirstExposure(filter);
+            (double Exposure, double Level)? previousProbe = null;
             for (var i = 0; i < SkyPreCheck.MaxProbes; i++)
             {
                 var stats = await _executor.ProbeAsync(filter, exposure, token).ConfigureAwait(false);
@@ -239,7 +240,8 @@ public sealed class SkyFlatSessionRunner
                 }
 
                 var level = stats.MedianFraction;
-                var step = SkyPreCheck.Evaluate(filter, exposure, level, i);
+                var step = SkyPreCheck.Evaluate(filter, exposure, level, i, previousProbe);
+                previousProbe = (exposure, level);
                 _log?.Invoke($"{filter.FilterName}: pre-check {exposure:0.###}s → {level:P1}: {step.Reason}.");
                 switch (step.Outcome)
                 {

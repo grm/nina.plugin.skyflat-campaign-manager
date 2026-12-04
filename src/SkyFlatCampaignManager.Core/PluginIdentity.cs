@@ -12,7 +12,7 @@ public static class PluginIdentity
     public const string NamespaceRoot = "NINA.Plugin.SkyFlatCampaignManager";
     public const string OptionsDataTemplateKey = "Sky Flat Campaign Manager_Options";
     public const string PluginGuid = "60fa0ecc-a71d-49a9-9890-274d3d5ff1d8";
-    public const string Version = "0.0.13";
+    public const string Version = "0.0.14";
 
     /// <summary>
     /// Campaign JSON schema. v1 → v2 adds the saved-flat ledger (<c>savedFlats</c>) and

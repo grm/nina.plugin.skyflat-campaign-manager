@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.14 — 2026-12-04 (test release)
 
 ### Changed
 - Pre-check also uses the slope between its two probes: a level that does not rise with a longer exposure, or a bias-free prediction above 1.5 × the maximum, now skips NINA's exposure search (e.g. NINA's camera simulator in Random mode, whose level ignores the exposure time).

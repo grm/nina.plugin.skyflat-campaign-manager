@@ -1,7 +1,7 @@
 param(
   [string]$Configuration = "Release",
   [string]$OutputDir = "artifacts/package",
-  [string]$Version = "0.0.13"
+  [string]$Version = "0.0.14"
 )
 
 $ErrorActionPreference = "Stop"

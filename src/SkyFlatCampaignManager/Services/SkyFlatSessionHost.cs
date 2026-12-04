@@ -125,10 +125,10 @@ public static class SkyFlatSessionHost
             {
                 if (!statusActive) return;
                 onProgress?.Invoke(p);
-                var text = FormatProgress(p);
-                setProgressText(text);
-                progress?.Report(new ApplicationStatus { Status = $"[{PluginIdentity.ShortName}] {text}" });
-                nina.ApplicationStatus.StatusUpdate(new ApplicationStatus { Source = PluginIdentity.ShortName, Status = text });
+                // Full sentence: sequencer item text (wraps) and log. Status bar: short structured entry,
+                // published once under the SFCM source (not duplicated on the sequencer progress channel).
+                setProgressText(FormatProgress(p));
+                nina.ApplicationStatus.StatusUpdate(StatusBar(p));
             }
         });
 
@@ -153,6 +153,63 @@ public static class SkyFlatSessionHost
             }
         }
     }
+
+    /// <summary>
+    /// Compact status-bar entry, laid out like NINA's own Sky Flats status:
+    /// "SFCM: L · sky flats [12 / 30] L [3 / 10] 50.1% · 1.2s".
+    /// </summary>
+    public static ApplicationStatus StatusBar(SkyFlatSessionProgress p)
+    {
+        var filter = string.IsNullOrWhiteSpace(p.CurrentFilter) ? null : p.CurrentFilter;
+        var phase = ShortState(p.State);
+        if (p.State == SessionState.WaitingForAstronomicalWindow && p.SunAltitudeDegrees is { } sun)
+        {
+            phase += $" (sun {sun:F1}°)";
+        }
+
+        var total = p.Accepted + p.Remaining;
+        var status = new ApplicationStatus
+        {
+            Source = PluginIdentity.ShortName,
+            Status = filter is null ? phase : $"{filter} · {phase}",
+            Progress = total > 0 ? p.Accepted : -1,
+            MaxProgress = Math.Max(1, total),
+            ProgressType = ApplicationStatus.StatusProgressType.ValueOfMaxValue
+        };
+
+        if (filter is not null && p.FilterTarget > 0)
+        {
+            status.Status2 = filter;
+            status.Progress2 = p.FilterAccepted;
+            status.MaxProgress2 = p.FilterTarget;
+            status.ProgressType2 = ApplicationStatus.StatusProgressType.ValueOfMaxValue;
+        }
+
+        if (p.MeasuredHistogramFraction is { } level && p.ExposureSeconds is { } exposure)
+        {
+            status.Status3 = $"{level * 100.0:F1}% · {exposure:0.###}s";
+        }
+
+        return status;
+    }
+
+    private static string ShortState(SessionState state) => state switch
+    {
+        SessionState.CheckingCampaign => "checking campaign",
+        SessionState.CheckingEquipment => "preparing",
+        SessionState.WaitingForAstronomicalWindow => "waiting for twilight",
+        SessionState.WaitingForFilter => "sky not ready, waiting",
+        SessionState.CheckingSky => "pre-check",
+        SessionState.SelectingFilter => "selecting filter",
+        SessionState.Acquiring => "sky flats",
+        SessionState.ConfirmingSaves => "saving",
+        SessionState.Completed => "complete",
+        SessionState.StoppedByWindow => "stopped (twilight)",
+        SessionState.StoppedByTimeout => "stopped (max duration)",
+        SessionState.Cancelled => "cancelled",
+        SessionState.Faulted => "error",
+        _ => state.ToString()
+    };
 
     private static string FormatProgress(SkyFlatSessionProgress p)
     {

@@ -5,6 +5,8 @@
 ### Changed
 - Pre-check also uses the slope between its two probes: a level that does not rise with a longer exposure, or a bias-free prediction above 1.5 × the maximum, now skips NINA's exposure search (e.g. NINA's camera simulator in Random mode, whose level ignores the exposure time).
 
+- Status bar: SFCM publishes one short structured entry (`L · sky flats  12 / 30  L 3 / 10  50.1% · 1.2s`) instead of a long sentence twice (SFCM and sequencer entries). The full sentence stays in the sequencer container and the log.
+
 ### Removed
 - The legacy **Run Sky Flat Campaign** instruction. Use the **Sky Flat Campaign Container** (same engine, plus event containers and per-filter progress). Old sequences still load; NINA shows the removed instruction as an unknown item to replace.
 

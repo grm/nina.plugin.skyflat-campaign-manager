@@ -58,6 +58,13 @@ public sealed class SkyFlatSessionProgress
     public string StatusMessage { get; set; } = string.Empty;
     public string? WaitReason { get; set; }
     public string? StopReason { get; set; }
+
+    /// <summary>Last sun altitude sampled by the session.</summary>
+    public double? SunAltitudeDegrees { get; set; }
+
+    /// <summary>Validated flats / target of <see cref="CurrentFilter"/> (0/0 when unknown).</summary>
+    public int FilterAccepted { get; set; }
+    public int FilterTarget { get; set; }
 }
 
 public sealed class SkyFlatSessionResult
@@ -144,6 +151,17 @@ public sealed class SkyFlatSessionRunner
             {
                 p.State = state; p.StatusMessage = message; p.WaitReason = wait; p.StopReason = stop;
                 p.CurrentFilter = currentFilter;
+                p.SunAltitudeDegrees = previousAltitude;
+                if (currentFilter is not null && campaign?.Filters.TryGetValue(currentFilter, out var fp) == true)
+                {
+                    p.FilterAccepted = fp.Accepted;
+                    p.FilterTarget = fp.Target;
+                }
+                else
+                {
+                    p.FilterAccepted = 0;
+                    p.FilterTarget = 0;
+                }
             }
             progress?.Report(p);
             if (request.Options.DetailedLogging) _log?.Invoke($"[{state}] {message}");

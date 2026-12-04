@@ -107,6 +107,31 @@ public class SmokeTests
     }
 
     [Fact]
+    public void Status_bar_entry_is_short_and_structured()
+    {
+        var status = NINA.Plugin.SkyFlatCampaignManager.Services.SkyFlatSessionHost.StatusBar(new SkyFlatCampaignManager.Core.Campaigns.SkyFlatSessionProgress
+        {
+            State = SkyFlatCampaignManager.Core.Campaigns.SessionState.Acquiring,
+            CurrentFilter = "L",
+            Accepted = 12,
+            Remaining = 18,
+            FilterAccepted = 3,
+            FilterTarget = 10,
+            MeasuredHistogramFraction = 0.501,
+            ExposureSeconds = 1.2,
+            StatusMessage = "a very long explanatory sentence that must not reach the status bar"
+        });
+
+        status.Source.Should().Be(PluginIdentity.ShortName);
+        status.Status.Should().Be("L · sky flats");
+        (status.Progress, status.MaxProgress).Should().Be((12d, 30));
+        status.ProgressType.Should().Be(NINA.Core.Model.ApplicationStatus.StatusProgressType.ValueOfMaxValue);
+        (status.Status2, status.Progress2, status.MaxProgress2).Should().Be(("L", 3d, 10));
+        status.Status3.Should().Be("50.1% · 1.2s");
+        string.Concat(status.Status, status.Status2, status.Status3).Should().NotContain("sentence");
+    }
+
+    [Fact]
     public void Sky_flat_batches_use_the_native_nina_instruction_with_the_sfcm_save_gate()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
